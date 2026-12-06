@@ -1,0 +1,14 @@
+# Versions the outputs were checked with (2026-12). Figures drawn with another matplotlib can differ by a few pixels.
+name: dsmc-wave-analysis
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy=2.5
+  - scipy=1.18
+  - pandas=3.0
+  - matplotlib=3.11
+  - seaborn=0.13
+  - xarray
+  - netcdf4
+  - pyarrow

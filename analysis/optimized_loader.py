@@ -29,14 +29,14 @@ from multiprocessing import Pool, cpu_count
 from functools import partial
 from numpy.lib.stride_tricks import sliding_window_view
 
-from helper_funcs_zenodo import extract_grid_edges
+from helper_funcs import extract_grid_edges
 import seaborn as sns
 
 sns.set_theme(context="paper", font_scale=2.3, style="whitegrid")
 
 # Import helper functions (assuming they exist)
 try:
-    from helper_funcs_zenodo import (
+    from helper_funcs import (
         compute_heating_rate_slope,
         process_temperature_deviation_peaks,
         process_growth_num_amp,
@@ -220,6 +220,8 @@ class OptimizedDSMCDataProcessor:
         mid_azi = params.get("mid_azi", np.array([]))
         r1_distances = params.get("r1_distances", np.array([]))
         time = params.get("time", params.get("t", np.array([])))
+        if (self.data_dir / "time_stamps.npy").exists():  # output times as written by the solver
+            time = np.load(self.data_dir / "time_stamps.npy")
 
         # Extract grid edges from Grid.ascii
         radial_edges, azi_edges = extract_grid_edges(f"{self.data_dir}/Info/Grid.ascii")
@@ -296,7 +298,9 @@ class OptimizedDSMCDataProcessor:
         avg_time_interval = avg_taken_every * timestep
 
         macro_grids_path = self.data_dir / macro_data_filename
-        if macro_grids_path.exists():
+        if (self.data_dir / "time_stamps.npy").exists():  # output times as written by the solver
+            time = np.load(self.data_dir / "time_stamps.npy")
+        elif macro_grids_path.exists():
             try:
                 with open(macro_grids_path, "rb") as f:
                     macro_data = pickle.load(f)
@@ -626,6 +630,7 @@ class OptimizedDSMCDataProcessor:
             "macro_Radial Velocity.npy",
             "Radial Velocity",
             macro_data_filename,
+            required=False,
         )
 
         self.knudsen_data = None
@@ -954,6 +959,9 @@ class OptimizedDSMCDataProcessor:
         Raises:
             ValueError: If no oscillating columns found or data not loaded.
         """
+        listed = Path(self.data_dir) / "forced_columns.txt"
+        if listed.exists():  # run folders of the data record list the forced columns (0-based)
+            return np.loadtxt(listed, dtype=int, ndmin=1)
         if self.surface_data is None and self.escape_data is None:
             growth_peak_files = sorted(Path(self.data_dir).glob("growth_peak_data_*azi_macro_grids_data.pkl"))
             if growth_peak_files:

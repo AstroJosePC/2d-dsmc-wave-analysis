@@ -602,6 +602,7 @@ def process_amplitude(amplitude_data, baseline_peak_amps, altitude=None, previou
     num_periods = int(kwargs.pop("num_periods", 5))
     return_peaks = kwargs.pop("return_peaks", False)
     use_dynamic = kwargs.pop("use_dynamic", False)
+    interactive = kwargs.pop("interactive", True)  # False: no manual correction window, failed detections return NaN
 
     # Extract peak finding parameters
     peak_params = {
@@ -627,6 +628,11 @@ def process_amplitude(amplitude_data, baseline_peak_amps, altitude=None, previou
         if return_peaks:
             return peak_amps, peaks
         return peak_amps
+
+    if not interactive:
+        if return_peaks:
+            return np.full(num_periods, np.nan), np.array([])
+        return np.full(num_periods, np.nan)
 
     # Make sure any existing plots are cleared
     plt.close('all')
@@ -1411,3 +1417,2485 @@ def robust_exponential_decay_fit(distance, amplitude, initial_guess=None, bounds
         current_y = current_y[keep_mask]
 
     return popt, pcov
+
+# =====================================================================================================================
+# Revision 6 (v2.0.0): methods behind the figures and tables of the revised manuscript
+# =====================================================================================================================
+# Every function below works on an OptimizedDSMCDataProcessor (optimized_loader.py) after load_parameters() and
+# load_data(). Derived results are cached in $DSMC_OUTPUT_PATH/analysis (default: outputs/analysis) and reused.
+
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Dict, List, Mapping, Optional, Sequence
+
+import matplotlib.colors
+import seaborn as sns
+from matplotlib.lines import Line2D
+from matplotlib.ticker import MaxNLocator
+from scipy import stats
+from scipy.odr import ODR, Model, RealData
+from scipy.optimize import minimize_scalar
+from scipy.stats import chi2 as chi2dist
+
+# --- Data, outputs and runs ------------------------------------------------------------------------------------------
+REPO_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = Path(os.environ.get("DSMC_DATA_PATH", REPO_DIR / "data")).expanduser()
+OUTPUT_DIR = Path(os.environ.get("DSMC_OUTPUT_PATH", REPO_DIR / "outputs")).expanduser()
+
+# Run name -> folder under DATA_DIR, and its number of azimuthal cells
+RUN_FOLDERS = {"P26": "P26", "S1": "S1_128_azi", "S2": "S2_256_azi", "S3": "S3_384_azi", "S4": "S4_512_azi",
+               "S5": "S5_640_azi", "S6": "S6_1024_azi"}
+N_PHI = {"P26": 1, "S1": 128, "S2": 256, "S3": 384, "S4": 512, "S5": 640, "S6": 1024}
+RUNS_2D = ("S1", "S2", "S3", "S4", "S5", "S6")
+
+
+def run_path(name):
+    """Folder of run `name` (P26, S1-S6) under DATA_DIR."""
+    return DATA_DIR / RUN_FOLDERS[name]
+
+
+def output_dir(kind):
+    """OUTPUT_DIR/<kind> (analysis, figures or tables), created if needed."""
+    path = OUTPUT_DIR / kind
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+@contextmanager
+def keep_plot_style():
+    """Keep the calling script's rcParams and single-letter colour codes. optimized_loader calls sns.set_theme when
+    first imported, which happens here on the first load_run() or when a cached result is unpickled."""
+    codes = {c: matplotlib.colors.colorConverter.colors[c] for c in "bgrmyck"}
+    with plt.rc_context():
+        yield
+    matplotlib.colors.colorConverter.colors.update(codes)
+    matplotlib.colors.colorConverter.cache.clear()
+
+
+def _loader_class():
+    """OptimizedDSMCDataProcessor, imported here to avoid a circular import."""
+    with keep_plot_style():
+        from optimized_loader import OptimizedDSMCDataProcessor
+    return OptimizedDSMCDataProcessor
+
+
+def load_run(name):
+    """OptimizedDSMCDataProcessor for run `name`, with parameters and fields loaded."""
+    processor = _loader_class()(str(run_path(name)))
+    processor.load_parameters()
+    processor.load_data()
+    return processor
+
+
+# --- Pre-forcing background ------------------------------------------------------------------------------------------
+# "mad_column0": azimuthal column 0 over the pre-forcing window with the smallest median absolute deviation
+#                (OptimizedDSMCDataProcessor.get_background_profiles). Used for Figures 2, 4a, 4b, 5, 6, S4 and lambda_h.
+# "azimean_preforcing": mean over the last PREFORCING_SNAPSHOTS outputs before forcing and over all azimuthal
+#                columns (t = 4908-5012 s in every S run). Used for growth, lock-in attenuation and transport.
+BACKGROUND_METHODS = ("mad_column0", "azimean_preforcing")
+PREFORCING_SNAPSHOTS = 17
+PADDING = 700  # seconds after the end of forcing kept in the growth and heating analyses
+
+
+def forcing_start_index(params):
+    """First output with time >= the forcing start."""
+    return int(np.searchsorted(params.time, params.start_step_wave * params.timestep, side="left"))
+
+
+def background_profiles(processor, method="mad_column0"):
+    """{"density", "temperature", "window"} of the pre-forcing background (see BACKGROUND_METHODS)."""
+    if method == "mad_column0":
+        bg = processor.get_background_profiles()
+        return {"density": bg["density"], "temperature": bg["temperature"], "window": dict(processor.bg_window)}
+    if method != "azimean_preforcing":
+        raise ValueError(f"Unknown background method {method!r}; choose from {BACKGROUND_METHODS}")
+    params, density, temperature = processor.params, processor.density_data, processor.temperature_data
+    end = forcing_start_index(params)
+    start = end - PREFORCING_SNAPSHOTS
+    print(f"Background: outputs {start}-{end - 1} (t = {params.time[start]:.1f}-{params.time[end - 1]:.1f} s), "
+          f"mean over time and {density.shape[2]} azimuth columns")
+    return {"density": density[start:end].mean(axis=(0, 2)), "temperature": temperature[start:end].mean(axis=(0, 2)),
+            "window": {"start": start, "end": end - 1}}
+
+
+def forcing_time_mask(params, padding):
+    """True for output times from the forcing start to the forcing end + padding [s]."""
+    t = params.time
+    return (params.start_step_wave * params.timestep <= t) & (t <= params.final_step_wave * params.timestep + padding)
+
+
+def altitude_index(radial_cells, altitude_km, rule="first_above"):
+    """Cell for altitude_km: the first cell above it ("first_above") or the nearest cell ("nearest")."""
+    if rule == "first_above":
+        return int(np.where(radial_cells > altitude_km)[0][0])
+    if rule == "nearest":
+        return int(np.abs(radial_cells - altitude_km).argmin())
+    raise ValueError(f"Unknown altitude cell rule {rule!r}")
+
+
+# --- Density-amplitude growth (Figure 3a, Figure 7, Table 2, Table 4, SI Figure S2) ----------------------------------
+GROWTH_PEAK_KWARGS = {"prominence": 1e-1, "distance": 12}
+# Growth recipe of the revised manuscript: azimuthal-mean background, base/top at the cells nearest 150 / 320 km
+GROWTH_RECIPE = {"background": "azimean_preforcing", "altitude_cells": "nearest"}
+
+
+def compute_density_growth(processor, alt_range=(150, 320), background="mad_column0", altitude_cells="first_above",
+                           use_dynamic_peak_detection=True):
+    """Per forced column: peak relative density perturbation of each forcing cycle at each altitude, normalised by
+    the peaks at the base cell (process_growth_num_amp). Returns {"growth_results": {column: {...} or None}, ...}."""
+    params = processor.params
+    columns = np.asarray(processor.compute_osc_cols())
+    bg = background_profiles(processor, background)["density"]
+    perturbation = (processor.density_data - bg[None, :, None]) / bg[None, :, None]
+    time_mask = forcing_time_mask(params, PADDING)
+    cell_min_idx = altitude_index(params.radial_cells, alt_range[0], altitude_cells)
+    cell_max_idx = altitude_index(params.radial_cells, alt_range[1], altitude_cells)
+    growth_results = {}
+    for azi in columns:
+        try:
+            growth_peaks, baseline_peaks = process_growth_num_amp(
+                perturbation[..., azi], time_mask, params.radial_cells, cell_min_idx, cell_max_idx,
+                params.num_periods, use_dynamic=use_dynamic_peak_detection, interactive=False, **GROWTH_PEAK_KWARGS)
+            growth_results[int(azi)] = {"growth_peaks": growth_peaks, "baseline_peaks": baseline_peaks,
+                                        "radial_distances": params.radial_cells, "cell_min_idx": cell_min_idx,
+                                        "cell_max_idx": cell_max_idx}
+        except Exception as e:
+            print(f"Warning: peak processing failed for azimuth column {azi}: {e}")
+            growth_results[int(azi)] = None
+    return {"growth_results": growth_results, "azimuthal_indices": columns, "alt_range": alt_range,
+            "params": params, "background": background, "altitude_cells": altitude_cells}
+
+
+def cached_growth(name, background="mad_column0", altitude_cells="first_above", recompute=False):
+    """compute_density_growth for run `name`, cached in OUTPUT_DIR/analysis."""
+    suffix = ("" if background == "mad_column0" else f"_{background}") + \
+             ("" if altitude_cells == "first_above" else f"_{altitude_cells}")
+    path = output_dir("analysis") / f"density_growth_{name}{suffix}.pkl"
+    if path.exists() and not recompute:
+        with open(path, "rb") as f, keep_plot_style():  # unpickling imports optimized_loader
+            return pickle.load(f)
+    growth_data = compute_density_growth(load_run(name), background=background, altitude_cells=altitude_cells)
+    growth_data["alias"] = name
+    with open(path, "wb") as f:
+        pickle.dump(growth_data, f)
+    print(f"Saved {path}")
+    return growth_data
+
+
+def growth_curve(growth_data, azimuthal_idx, n_last_peaks=5):
+    """(altitudes [km], median growth over the last n_last_peaks cycles) for one column."""
+    results = growth_data["growth_results"].get(int(azimuthal_idx))
+    if results is None:
+        raise ValueError(f"No growth data for azimuthal index {azimuthal_idx}")
+    growth_peaks = results["growth_peaks"]
+    altitudes = results["radial_distances"][results["cell_min_idx"]: results["cell_max_idx"] + 1]
+    last_peaks = growth_peaks if growth_peaks.shape[1] < n_last_peaks else growth_peaks[:, -n_last_peaks:]
+    return altitudes, np.median(last_peaks, axis=1)
+
+
+def centre_and_edge_columns(columns):
+    """The two central forced columns and the outermost forced column at each edge (Table 2, Figure 3)."""
+    columns = list(columns)
+    mid = len(columns) // 2
+    return {"center": [int(columns[mid - 1]), int(columns[mid])], "edge": [int(columns[0]), int(columns[-1])]}
+
+
+def centre_and_edge_growth(growth_data, n_last_peaks=2):
+    """Growth profiles averaged over the two central and over the two edge forced columns (Figure 3a, Table 2)."""
+    pairs = centre_and_edge_columns(growth_data["azimuthal_indices"])
+    out = {"columns": pairs, "n_last_peaks": n_last_peaks}
+    for name, cols in pairs.items():
+        curves = []
+        for col in cols:
+            altitudes, curve = growth_curve(growth_data, col, n_last_peaks=n_last_peaks)
+            curves.append(np.ma.filled(np.ma.asarray(curve, dtype=float), np.nan))
+        out["altitudes"] = np.asarray(altitudes, dtype=float)
+        out[name] = np.mean(curves, axis=0)
+    return out
+
+
+def exponential_growth_slope(altitudes, growth, target_alt_km=230.0):
+    """Log-space exponential slope (1/km), R^2, and the growth factor c = ln G(target_alt_km) from a spline."""
+    x = np.asarray(altitudes, dtype=float)
+    y = np.ma.filled(np.ma.asarray(growth, dtype=float), np.nan)
+    valid = (y > 0) & np.isfinite(x) & np.isfinite(y)
+    x_clean, y_clean = x[valid], y[valid]
+    if len(x_clean) < 2:
+        return {"slope_km": np.nan, "r2": np.nan, "g_at_target": np.nan, "c_at_target": np.nan}
+    log_y = np.log(y_clean)
+    slope, intercept = np.polyfit(x_clean, log_y, 1)
+    ss_res = np.sum((log_y - (slope * x_clean + intercept)) ** 2)
+    ss_tot = np.sum((log_y - np.mean(log_y)) ** 2)
+    r2 = float(1.0 - ss_res / ss_tot) if ss_tot != 0 else 0.0
+    order = np.argsort(x_clean)
+    xs, ys = x_clean[order], y_clean[order]
+    _, uniq_idx = np.unique(xs, return_index=True)
+    g_target = float(UnivariateSpline(xs[uniq_idx], ys[uniq_idx], s=0.0)(target_alt_km))
+    return {"slope_km": float(slope), "r2": r2, "g_at_target": g_target,
+            "c_at_target": float(np.log(g_target)) if g_target > 0 else np.nan}
+
+
+# --- Heating: cycle-averaged temperature perturbation and its gradient (Figure 3b, Table 2) --------------------------
+# Deviation from a constant T0 = 270 K; per altitude, mean dT between the last two troughs (cells first above
+# 150 to first above 320 km); least-squares slope in K/H0 with a Student-t interval.
+T0_K = 270.0
+H0_KM = 8.314 / 16.0 * 1e3 * T0_K / 3.51 / 1e3  # isothermal scale height of atomic O at 270 K, g = 3.51 m/s^2
+T23_SLOPE_K_H = 9.4  # 1D Cartesian (T23) heating gradient [K/H0]
+
+
+def compute_temperature_last_cycle(processor, alt_range=(150, 320), altitude_cells="first_above", t0=T0_K):
+    """Last-cycle mean dT profile of every forced column."""
+    params = processor.params
+    columns = np.asarray(processor.compute_osc_cols())
+    deviation = processor.temperature_data - t0
+    time_mask = forcing_time_mask(params, PADDING)
+    c0 = altitude_index(params.radial_cells, alt_range[0], altitude_cells)
+    c1 = altitude_index(params.radial_cells, alt_range[1], altitude_cells)
+    last_cycle, peaks = {}, {}
+    for azi in columns:
+        peaks[int(azi)], last_cycle[int(azi)] = process_temperature_deviation_peaks(
+            deviation[..., azi], time_mask, params.radial_cells, c0, c1, params.num_periods,
+            use_dynamic=True, interactive=False, **GROWTH_PEAK_KWARGS)
+    return {"temp_last_cycle": last_cycle, "temp_peaks": peaks, "altitudes": np.asarray(params.radial_cells[c0:c1 + 1]),
+            "cell_min_idx": c0, "cell_max_idx": c1, "azimuthal_indices": columns, "t0": t0}
+
+
+def cached_temperature_last_cycle(name, recompute=False):
+    """compute_temperature_last_cycle for run `name`, cached in OUTPUT_DIR/analysis."""
+    path = output_dir("analysis") / f"temperature_last_cycle_{name}.pkl"
+    if path.exists() and not recompute:
+        with open(path, "rb") as f, keep_plot_style():  # unpickling imports optimized_loader
+            return pickle.load(f)
+    temp = compute_temperature_last_cycle(load_run(name))
+    temp["alias"] = name
+    with open(path, "wb") as f:
+        pickle.dump(temp, f)
+    print(f"Saved {path}")
+    return temp
+
+
+def heating_slope(altitudes, temperature, h_km=H0_KM, level=0.95):
+    """OLS slope of <dT> against altitude with its standard error and Student-t interval (dof = n - 2)."""
+    t = np.ma.filled(np.ma.asarray(temperature, dtype=float), np.nan)
+    z = np.asarray(altitudes, dtype=float)
+    ok = np.isfinite(t)
+    fit = stats.linregress(z[ok], t[ok])
+    n = int(ok.sum())
+    q = stats.t.ppf(0.5 + level / 2, n - 2)
+    return {"n": n, "z_min": float(z[ok].min()), "z_max": float(z[ok].max()),
+            "slope_K_km": fit.slope, "intercept_K": fit.intercept, "se_K_km": fit.stderr,
+            "slope_K_H": fit.slope * h_km, "se_K_H": fit.stderr * h_km,
+            "ci_half_K_H": q * fit.stderr * h_km, "t_quantile": q, "r2": fit.rvalue ** 2, "level": level}
+
+
+def group_heating_slopes(temp, h_km=H0_KM, level=0.95):
+    """heating_slope of the profile averaged over the centre pair and over the edge pair of forced columns."""
+    out = {}
+    for name, cols in centre_and_edge_columns(temp["azimuthal_indices"]).items():
+        profile = np.ma.mean(np.ma.vstack([temp["temp_last_cycle"][c] for c in cols]), axis=0)
+        out[name] = {"columns": cols, **heating_slope(temp["altitudes"], profile, h_km, level)}
+    return out
+
+
+# --- Resolution: G_max against N_phi, Eq. 10 fit (Figure 7, Table 4) -------------------------------------------------
+# G_max per run = largest last-cycle growth over forced columns and altitudes; Eq. 10: G_max(N) = A - B / N.
+GROWTH = "Density Amplitude Growth"
+ALTITUDE = "Radial Distance"
+
+
+def last_cycle_profiles(names=RUNS_2D, **recipe):
+    """Last-cycle growth per run, forced column and altitude (columns as in 2d_growth_peak_data.parquet)."""
+    frames = []
+    for name in names:
+        growth_data = cached_growth(name, **(recipe or GROWTH_RECIPE))
+        for azi, res in growth_data["growth_results"].items():
+            if res is None:
+                continue
+            altitudes = res["radial_distances"][res["cell_min_idx"]: res["cell_max_idx"] + 1]
+            last = np.ma.filled(np.ma.asarray(res["growth_peaks"][:, -1], dtype=float), np.nan)
+            frames.append(pd.DataFrame({"Simulation": name, "Azi Cells": N_PHI[name], "Azi": f"{azi}azi",
+                                        "Azi Num": int(azi), ALTITUDE: altitudes, GROWTH: last}))
+    return pd.concat(frames, ignore_index=True)
+
+
+def gmax_table(profiles):
+    """One row per run: N_phi, G_max, and the altitude and column where it sits."""
+    rows = []
+    for sim, sub in profiles.groupby("Simulation", sort=False):
+        i = sub[GROWTH].idxmax()
+        rows.append({"Simulation": sim, "N_phi": int(sub["Azi Cells"].iloc[0]), "G_max": sub.loc[i, GROWTH],
+                     "alt_at_max_km": sub.loc[i, ALTITUDE], "azi_at_max": sub.loc[i, "Azi"],
+                     "n_columns": sub["Azi"].nunique()})
+    return pd.DataFrame(rows).sort_values("N_phi", ignore_index=True)
+
+
+def p26_reference():
+    """P26 reference line: largest last-cycle growth of the 1D radial run."""
+    growth_data = cached_growth("P26")
+    (res,) = [r for r in growth_data["growth_results"].values() if r is not None]
+    return float(np.nanmax(np.ma.filled(np.ma.asarray(res["growth_peaks"][:, -1], dtype=float), np.nan)))
+
+
+def inverse_n(x, A, B):
+    """Eq. 10: G_max(N) = A - B / N."""
+    return A - B / x
+
+
+def fit_inverse_n(n_phi, g_max):
+    """(popt, pcov) of Eq. 10, unweighted."""
+    return curve_fit(inverse_n, n_phi, g_max)
+
+
+def band_quantile(level=0.95, dist="t", n_points=None):
+    """Two-sided quantile: Student-t with n_points - 2 degrees of freedom, or normal."""
+    q = 1 - (1 - level) / 2
+    return stats.t.ppf(q, n_points - 2) if dist == "t" else stats.norm.ppf(q)
+
+
+def fit_band(x, popt, pcov, level=0.95, dist="t", n_points=None):
+    """(y_fit, y_lower, y_upper) of Eq. 10 with the delta-method band on (A, B)."""
+    x = np.asarray(x, dtype=float)
+    y_fit = inverse_n(x, *popt)
+    perr = np.sqrt(np.diag(pcov))
+    z = band_quantile(level, dist, n_points)
+    dy_dA = np.ones_like(x)
+    dy_dB = -1 / x
+    y_err = np.sqrt((dy_dA * perr[0])**2 + (dy_dB * perr[1])**2 + 2 * dy_dA * dy_dB * pcov[0, 1])
+    return y_fit, y_fit - z * y_err, y_fit + z * y_err
+
+
+def fit_summary(gmax, popt, pcov, level=0.95, dist="t"):
+    """A, B with standard errors and intervals, corr(A, B), residual RMS and R^2 of the Eq. 10 fit."""
+    n, g = gmax["N_phi"].to_numpy(float), gmax["G_max"].to_numpy(float)
+    perr = np.sqrt(np.diag(pcov))
+    z = band_quantile(level, dist, len(n))
+    resid = g - inverse_n(n, *popt)
+    return {"A": popt[0], "A_err": perr[0], "A_lo": popt[0] - z * perr[0], "A_hi": popt[0] + z * perr[0],
+            "B": popt[1], "B_err": perr[1], "B_lo": popt[1] - z * perr[1], "B_hi": popt[1] + z * perr[1],
+            "corr_AB": pcov[0, 1] / (perr[0] * perr[1]), "rms_resid": float(np.sqrt(np.mean(resid**2))),
+            "r2": float(1 - np.sum(resid**2) / np.sum((g - g.mean())**2)),
+            "level": level, "dist": dist, "quantile": float(z), "n_points": len(n)}
+
+
+# --- Reference growth curves: T23 (Tian et al., 2023) and the spherical 1D model --------------------------------------
+# Wave growth data from Tian et al. (2023)
+TIAN_GROWTH_DATA = '''
+1.0008130081300812, 150
+0.9595528455284552, 151.19565217391303
+0.9359756097560976, 152.73291925465838
+0.9182926829268292, 154.44099378881987
+0.9182926829268292, 156.49068322981367
+0.9477642276422764, 158.3695652173913
+1.0008130081300812, 159.0527950310559
+1.0479674796747966, 159.90683229813664
+1.0833333333333333, 161.1024844720497
+1.0833333333333333, 161.1024844720497
+1.1010162601626017, 161.95652173913044
+1.106910569105691, 163.15217391304347
+1.1186991869918699, 164.17701863354037
+1.0951219512195123, 165.54347826086956
+1.0951219512195123, 165.54347826086956
+1.136382113821138, 168.1055900621118
+1.136382113821138, 168.1055900621118
+1.159959349593496, 169.30124223602485
+1.1658536585365855, 171.1801242236025
+1.1304878048780487, 171.86335403726707
+1.0951219512195123, 172.37577639751552
+1.1245934959349593, 173.22981366459626
+1.1776422764227643, 173.74223602484471
+1.1953252032520325, 174.42546583850933
+1.2130081300813007, 174.93788819875778
+1.2130081300813007, 174.93788819875778
+1.2660569105691057, 176.4751552795031
+1.2660569105691057, 176.4751552795031
+1.3132113821138212, 176.8167701863354
+1.366260162601626, 178.01242236024845
+1.4075203252032522, 179.37888198757764
+1.4252032520325204, 180.91614906832297
+1.4134146341463416, 182.11180124223603
+1.3957317073170732, 183.47826086956522
+1.3839430894308942, 185.01552795031057
+1.3957317073170732, 187.2360248447205
+1.4075203252032522, 188.09006211180125
+1.4075203252032522, 188.09006211180125
+1.4428861788617886, 188.77329192546583
+1.4782520325203252, 190.13975155279502
+1.5077235772357724, 190.82298136645963
+1.5430894308943088, 191.33540372670808
+1.584349593495935, 192.70186335403727
+1.5961382113821139, 193.38509316770185
+1.5961382113821139, 193.38509316770185
+1.5902439024390245, 194.9223602484472
+1.6315040650406503, 196.80124223602485
+1.6550813008130083, 198.50931677018633
+1.7022357723577235, 199.87577639751552
+1.8083333333333336, 200.90062111801242
+1.8083333333333336, 200.90062111801242
+1.7729674796747967, 200.72981366459626
+1.8083333333333336, 202.9503105590062
+1.8495934959349594, 203.9751552795031
+1.896747967479675, 205.17080745341616
+1.9497967479674796, 206.70807453416148
+1.9674796747967482, 207.73291925465838
+1.9733739837398376, 211.14906832298135
+2.0441056910569104, 212.3447204968944
+2.1089430894308943, 215.24844720496895
+2.1678861788617887, 216.78571428571428
+2.203252032520325, 217.81055900621118
+2.226829268292683, 219.51863354037266
+2.226829268292683, 220.88509316770185
+2.2916666666666665, 222.0807453416149
+2.338821138211382, 223.1055900621118
+2.4272357723577236, 226.00931677018633
+2.5215447154471544, 228.22981366459626
+2.5215447154471544, 228.22981366459626
+2.4920731707317074, 227.54658385093165
+2.391869918699187, 224.81366459627327
+2.5569105691056913, 229.4254658385093
+2.5922764227642277, 230.79192546583852
+2.6453252032520327, 232.15838509316768
+2.733739837398374, 233.69565217391303
+2.798577235772358, 235.40372670807454
+2.8869918699186994, 237.96583850931677
+2.98130081300813, 240.8695652173913
+3.099186991869919, 244.45652173913044
+3.211178861788618, 248.04347826086956
+3.276016260162602, 250.77639751552795
+3.3113821138211383, 252.82608695652175
+3.452845528455285, 255.9006211180124
+3.5825203252032525, 258.9751552795031
+3.700406504065041, 261.0248447204969
+3.835975609756098, 263.5869565217391
+3.965650406504065, 265.9782608695652
+4.12479674796748, 268.5403726708074
+4.3134146341463415, 271.6149068322981
+4.460772357723577, 274.17701863354034
+4.584552845528456, 276.7391304347826
+4.696544715447154, 279.81366459627327
+4.808536585365854, 282.5465838509317
+4.920528455284552, 284.7670807453416
+5.056097560975609, 287.67080745341616
+5.173983739837398, 290.2329192546584
+5.291869918699187, 292.4534161490683
+5.462804878048781, 295.3571428571429
+5.627845528455285, 298.43167701863354
+5.828252032520325, 301.1645962732919
+5.952032520325203, 303.72670807453414
+6.140650406504065, 306.97204968944095
+'''
+# Convert Tian data to numpy arrays
+tian_data_array = np.array([list(map(float, line.split(",")))
+                           for line in TIAN_GROWTH_DATA.strip().split("\n")])
+TIAN_GROW = tian_data_array[:, 0]
+TIAN_ALTITUDES = tian_data_array[:, 1]
+# Wave growth data from spherical 1D model
+SPHERICAL_1D_DATA = '''
+4.994565217391305, 313.91616766467064
+4.899456521739131, 312.23952095808386
+4.759963768115942, 309.38922155688624
+4.607789855072464, 306.3712574850299
+4.385869565217392, 302.17964071856284
+4.0815217391304355, 296.47904191616766
+3.916666666666667, 293.4610778443114
+3.5552536231884058, 284.07185628742513
+3.3967391304347827, 274.01197604790417
+2.921195652173913, 263.9520958083832
+2.33786231884058, 244
+2.261775362318841, 234.4431137724551
+1.9891304347826089, 223.88023952095807
+1.7798913043478262, 213.31736526946108
+1.5769927536231885, 200.5748502994012
+1.4248188405797102, 189.34131736526945
+1.3677536231884058, 184.1437125748503
+1.2092391304347827, 175.4251497005988
+1.190217391304348, 171.73652694610777
+1.1331521739130435, 163.8562874251497
+1.0570652173913044, 158.99401197604791
+1, 150.61077844311376
+'''
+# Convert spherical 1D data to numpy arrays
+spherical_1d_array = np.array([list(map(float, line.split(",")))
+                              for line in SPHERICAL_1D_DATA.strip().split("\n")])
+SPHERICAL_1D_GROW = spherical_1d_array[:, 0]
+SPHERICAL_1D_ALTITUDES = spherical_1d_array[:, 1]
+# Peak of the Tian et al. (2023) 1D Cartesian growth curve: the T23 reference line
+T23_GROWTH_MAX = TIAN_GROW.max()
+# Smooth 27-point digitised Tian et al. (2023) 1D Cartesian growth curve used in Figure 3a
+TIAN_FIG3_DATA = '''
+1.017909439016246, 150.57948303858404
+1.0725718607400097, 158.34256714001563
+1.153737274814689, 167.49702251229667
+1.3956875091515908, 183.8869581036869
+1.5444907682885036, 192.30683573243584
+1.6975455491150422, 200.0915730440512
+1.900201416320553, 208.11311908950768
+2.0950628270950817, 214.73318838517866
+2.316673395166841, 222.20356338421942
+2.561819172591888, 232.49030338887752
+2.7731805365904414, 240.47209281915315
+2.9900081427613685, 248.34692768945735
+3.2238418356908025, 255.45978889620045
+3.487436180447623, 261.37687258602926
+3.751030525204437, 268.0377253735611
+4.014624869961253, 273.5069481013321
+4.537562037785263, 284.1529770150856
+6.182840387849028, 310.40257288221983
+5.958000815962361, 307.02798218271016
+5.663979837341338, 302.8090097893674
+5.439140265454671, 299.0982323194296
+5.173944872972962, 294.5447043088934
+4.776151784250398, 287.2941788300541
+4.2803517026541655, 278.1890801928631
+1.253665158025981, 174.640377196619
+6.5806334765715855, 315.63597773849114
+6.3903846080521, 313.1038113489329
+'''
+_tian_fig3_arr = np.array([list(map(float, line.split(",")))
+                           for line in TIAN_FIG3_DATA.strip().split("\n")])
+_tian_fig3_arr = _tian_fig3_arr[np.argsort(_tian_fig3_arr[:, 1])]
+TIAN_FIG3_GROW = _tian_fig3_arr[:, 0]
+TIAN_FIG3_ALTITUDES = _tian_fig3_arr[:, 1]
+
+
+# --- Figure 3 panels --------------------------------------------------------------------------------------------------
+FIG3_COLORS = {
+    "1d_cart": "r",
+    "1d_sph": "#a66a00",
+    "2d_center": "#337538",
+    "2d_edges": "#2e2585",
+    "exobase": "#555555",
+}
+EXOBASE_ALT_KM = 230.0
+def plot_figure3_left_panel(
+    ax,
+    growth_summary: Dict[str, Any],
+    exobase_alt_km: float = EXOBASE_ALT_KM,
+    panel_label: Optional[str] = "(a)",
+):
+    """Fig 3(a): Centerline and edge relative density-amplitude growth vs altitude."""
+    altitudes = growth_summary["altitudes"]
+    ax.plot(TIAN_FIG3_GROW, TIAN_FIG3_ALTITUDES, ls="--", color=FIG3_COLORS["1d_cart"],
+            linewidth=3, label="1D Cartesian")
+    ax.plot(SPHERICAL_1D_GROW, SPHERICAL_1D_ALTITUDES, ls="-", color=FIG3_COLORS["1d_sph"],
+            linewidth=3, label="1D Spherical Model")
+    ax.plot(growth_summary["center"], altitudes, ls="-", color=FIG3_COLORS["2d_center"],
+            linewidth=3.2, label="2D Spherical Center")
+    ax.plot(growth_summary["edge"], altitudes, ls="-", color=FIG3_COLORS["2d_edges"],
+            linewidth=3.2, label="2D Spherical Edges")
+
+    ax.axhline(exobase_alt_km, color=FIG3_COLORS["exobase"], linestyle=":", linewidth=2.2,
+               alpha=0.9, label=f"Exobase (~{int(exobase_alt_km)} km)", zorder=2)
+
+    ax.set_ylabel("Altitude (km)", fontsize=20)
+    ax.set_xlabel(r"$n(z)$ Amplitude Peak / $n(\mathrm{150\ km})$ Amplitude Peak", fontsize=18)
+    ax.set_xscale("log")
+    ax.set_xlim(1.0, 6.0)
+    ax.set_ylim(149.0, 330.0)
+    ax.set_xticks([1, 2, 3, 4, 5, 6])
+    ax.get_xaxis().set_major_formatter(plt.ScalarFormatter())
+    ax.xaxis.set_minor_locator(plt.NullLocator())
+
+    ax.legend(loc="lower right", frameon=True, framealpha=0.92, facecolor="white",
+              edgecolor="#cccccc", fontsize=14)
+    if panel_label:
+        ax.text(0.02, 0.98, panel_label, transform=ax.transAxes, fontsize=20, fontweight="bold", va="top")
+    return ax
+
+
+def plot_figure3_right_panel(
+    ax,
+    temp_s6: Dict[str, Any],
+    temp_1d: Dict[str, Any],
+    h_km: float = H0_KM,
+    t23_slope_K_H: float = T23_SLOPE_K_H,
+    exobase_alt_km: float = EXOBASE_ALT_KM,
+    panel_label: Optional[str] = "(b)",
+):
+    """Fig 3(b): Cycle-averaged temperature perturbation <dT> and linear least-squares fits."""
+    x_alt = np.asarray(temp_s6["altitudes"], dtype=float)
+    pairs = centre_and_edge_columns(temp_s6["azimuthal_indices"])
+    y_center = np.ma.filled(
+        np.ma.mean(np.ma.vstack([temp_s6["temp_last_cycle"][c] for c in pairs["center"]]), axis=0),
+        np.nan,
+    )
+    y_edge = np.ma.filled(
+        np.ma.mean(np.ma.vstack([temp_s6["temp_last_cycle"][c] for c in pairs["edge"]]), axis=0),
+        np.nan,
+    )
+    s6_fits = group_heating_slopes(temp_s6, h_km=h_km)
+    fit_center, fit_edge = s6_fits["center"], s6_fits["edge"]
+
+    alt_1d = np.asarray(temp_1d["altitudes"], dtype=float)
+    col_1d = int(temp_1d["azimuthal_indices"][0])
+    y_1d = np.ma.filled(np.ma.asarray(temp_1d["temp_last_cycle"][col_1d], dtype=float), np.nan)
+    fit_1d = heating_slope(alt_1d, y_1d, h_km=h_km)
+    x_pred_1d = np.linspace(fit_1d["z_min"], fit_1d["z_max"], 100)
+    y_pred_1d = fit_1d["slope_K_km"] * x_pred_1d + fit_1d["intercept_K"]
+
+    # 1D Cartesian reference line (9.4 K/H0), anchored at the mean of S6 center and edge base points
+    line_t23 = t23_slope_K_H * (x_alt - x_alt[0]) / h_km + np.mean([y_center[0], y_edge[0]])
+    ax.plot(line_t23, x_alt, color=FIG3_COLORS["1d_cart"], linestyle="--", linewidth=3, label="1D Cartesian")
+
+    # 1D Spherical (P26) scatter + linear fit
+    ax.scatter(y_1d, alt_1d, color=FIG3_COLORS["1d_sph"], alpha=0.35, edgecolors="k",
+               linewidths=0.5, s=40, zorder=3)
+    ax.plot(y_pred_1d, x_pred_1d, color=FIG3_COLORS["1d_sph"], linewidth=3.5,
+            label="1D Spherical", zorder=4)
+
+    # 2D Spherical Center scatter + linear fit
+    ax.scatter(y_center, x_alt, color=FIG3_COLORS["2d_center"], alpha=0.35, edgecolors="k",
+               linewidths=0.5, s=45, zorder=3)
+    ax.plot(fit_center["slope_K_km"] * x_alt + fit_center["intercept_K"], x_alt,
+            color=FIG3_COLORS["2d_center"], linestyle="-", linewidth=3.5,
+            label="2D Spherical Center", zorder=4)
+
+    # 2D Spherical Edges scatter + linear fit
+    ax.scatter(y_edge, x_alt, color=FIG3_COLORS["2d_edges"], alpha=0.35, edgecolors="k",
+               linewidths=0.5, s=45, zorder=3)
+    ax.plot(fit_edge["slope_K_km"] * x_alt + fit_edge["intercept_K"], x_alt,
+            color=FIG3_COLORS["2d_edges"], linestyle="-", linewidth=3.5,
+            label="2D Spherical Edges", zorder=4)
+
+    ax.axhline(exobase_alt_km, color=FIG3_COLORS["exobase"], linestyle=":", linewidth=2.2,
+               alpha=0.9, label=f"Exobase (~{int(exobase_alt_km)} km)", zorder=2)
+
+    ax.set_ylabel("Altitude (km)", fontsize=20)
+    ax.set_xlabel(r"$\langle T \rangle - T_0$ (K)", fontsize=20)
+    ax.set_ylim(149.0, 330.0)
+
+    ax.legend(loc="lower right", frameon=True, framealpha=0.92, facecolor="white",
+              edgecolor="#cccccc", fontsize=18)
+    if panel_label:
+        ax.text(0.02, 0.98, panel_label, transform=ax.transAxes, fontsize=20, fontweight="bold", va="top")
+    return ax
+
+
+def plot_figure3_manuscript(
+    growth_summary: Dict[str, Any],
+    temp_s6: Dict[str, Any],
+    temp_1d: Dict[str, Any],
+    figsize=(18, 8.5),
+):
+    """Combined two-panel manuscript Figure 3: (a) density-amplitude growth, (b) <dT> and heating slopes."""
+    rc = {
+        **sns.axes_style("whitegrid"),
+        **sns.plotting_context("paper", font_scale=1.8),
+        "axes.edgecolor": "#333333",
+        "axes.linewidth": 1.0,
+        "grid.alpha": 0.35,
+        "grid.linestyle": "--",
+    }
+    with plt.rc_context(rc):
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=figsize, sharey=True)
+        plot_figure3_left_panel(ax1, growth_summary, panel_label="(a)")
+        plot_figure3_right_panel(ax2, temp_s6, temp_1d, panel_label="(b)")
+        ax2.set_ylabel("")
+        fig.tight_layout()
+    return fig
+
+
+# --- Lock-in attenuation against distance from the source edge (Figure 4c, Tables 3 and S3, SI Figures S5 and S6) -----
+AZI_CELLS = (128, 256, 384, 512, 640, 1024)
+
+LABELS_REMAP = {128: "S1", 256: "S2", 384: "S3", 512: "S4", 640: "S5", 1024: "S6"}
+
+VIRIDIS_COLORS = [plt.get_cmap("viridis")(i / (len(AZI_CELLS) - 1)) for i in range(len(AZI_CELLS))]
+
+PERIOD_DETECTION_ALTITUDE_KM = 230.0
+
+N_CYCLES_START = 3
+
+N_CYCLES_END = 5
+
+QUIESCENT_WINDOW_S = 1000.0
+
+CACHE_MAX_DISTANCE_KM = 800.0
+
+DEFAULT_SNR_CUT = 3.0
+
+DEFAULT_N_BOOT = 2000
+
+DEFAULT_SEED = 20260908  # bootstrap seed behind Table S3
+
+MIN_FIT_POINTS = 4       # Table S3: fewer points above the floor do not constrain L_att
+
+K0_FIT_START = 0
+
+def _dominant_frequency(time: np.ndarray, signal: np.ndarray) -> float:
+    """FFT dominant frequency after removing a linear trend, as in detect_wave_period."""
+    time = np.asarray(time, dtype=float)
+    signal = np.asarray(signal, dtype=float)
+    if time.size < 3 or signal.size != time.size:
+        raise ValueError("Need at least three matching time and signal samples.")
+    dt = float(np.mean(np.diff(time)))
+    detrended = signal - np.mean(signal)
+    coeffs = np.polyfit(time, detrended, 1)
+    detrended -= np.polyval(coeffs, time)
+    frequencies = np.fft.rfftfreq(time.size, dt)
+    power = np.abs(np.fft.rfft(detrended)) ** 2
+    positive = frequencies > 0
+    if not positive.any():
+        raise ValueError("Could not detect a positive forcing frequency.")
+    return float(frequencies[positive][np.argmax(power[positive])])
+
+def lockin_projection(series: np.ndarray, times: np.ndarray, omega: float) -> np.ndarray:
+    """Complex lock-in amplitude at angular frequency ``omega`` (time on axis 0)."""
+    kernel = np.exp(-1j * omega * np.asarray(times))
+    shape = (-1,) + (1,) * (series.ndim - 1)
+    return 2.0 * np.sum(series * kernel.reshape(shape), axis=0) / len(times)
+
+def compute_symmetric_lockin_reduction(
+    run,
+    *,
+    background_method: str = "azimean_preforcing",
+    cache_max_distance_km: float = CACHE_MAX_DISTANCE_KM,
+) -> dict:
+    """Reduce a loaded run (OptimizedDSMCDataProcessor) to symmetric lock-in amplitudes by signed distance.
+
+    Pairing is ``j_left-k`` with ``j_right+k`` and signed distance is
+    ``(k-1/2)*(R+z)*dphi``. Thus ``k=0`` ends at the physical source edge, while
+    negative distances lie inside the source. The background defaults to the
+    refactored S1-S6 common pre-forcing azimuthal mean.
+    """
+    if run.params is None or run.density_data is None:
+        raise ValueError("Call run.load_parameters() and run.load_data() before reduction.")
+    params = run.params
+    density = np.asarray(run.density_data)
+    radial = np.asarray(params.radial_cells, dtype=float)
+    times = np.asarray(params.time, dtype=float)
+    if density.ndim != 3 or density.shape[:2] != (times.size, radial.size):
+        raise ValueError("Expected density shape (time, altitude, azimuth) aligned with params.")
+
+    background = np.asarray(background_profiles(run, background_method)["density"], dtype=float)
+    if background.shape != radial.shape:
+        raise ValueError("Background density must align with the native radial grid.")
+
+    osc_cols = run.compute_osc_cols()
+    j_left, j_right = int(osc_cols[0]), int(osc_cols[-1])
+    edges = np.deg2rad(np.asarray(params.azi_edges, dtype=float))
+    dphi_all = np.diff(edges)
+    dphi = float(np.mean(dphi_all))
+    if dphi <= 0 or np.std(dphi_all) / dphi >= 1e-6:
+        raise ValueError("The attenuation distance axis assumes a uniform azimuthal grid.")
+
+    n_time, n_alt, n_phi = density.shape
+    n_wedge = j_right - j_left + 1
+    cell_min_km = (float(params.mars_radius) + float(radial.min())) * dphi
+    k_out = int(np.ceil(cache_max_distance_km / cell_min_km)) + 1
+    k = np.arange(-(n_wedge // 2 - 1), min(k_out, j_left, n_phi - 1 - j_right) + 1)
+
+    wave_start = float((params.start_step_wave * params.timestep))
+    wave_end = float((params.final_step_wave * params.timestep))
+    wave_indices = np.where((times >= wave_start) & (times <= wave_end))[0]
+    period_idx = int(np.argmin(np.abs(radial - PERIOD_DETECTION_ALTITUDE_KM)))
+    center_col = (j_left + j_right) // 2
+    center_pert = (density[wave_indices, period_idx, center_col] - background[period_idx]) / background[period_idx]
+    frequency = _dominant_frequency(times[wave_indices], center_pert)
+    omega = 2.0 * np.pi * frequency
+    period = 1.0 / frequency
+
+    cycles = []
+    for cycle in range(N_CYCLES_START, N_CYCLES_END):
+        start = wave_start + cycle * period
+        idx = np.where((times >= start) & (times < min(start + period, wave_end)))[0]
+        if idx.size == 0:
+            raise ValueError(f"No samples in forcing cycle {cycle + 1}.")
+        cycles.append(idx)
+    quiet_all = np.where((times >= max(float(times[0]), wave_start - QUIESCENT_WINDOW_S)) & (times < wave_start))[0]
+    quiet = quiet_all[times[quiet_all] >= wave_start - period]
+    if quiet.size < 2:
+        raise ValueError("The pre-forcing window does not contain one usable lock-in period.")
+
+    z_cycles = np.zeros((len(cycles), n_alt, k.size), dtype=complex)
+    z_quiet = np.zeros((n_alt, k.size), dtype=complex)
+    inverse_background = 1.0 / background
+    for i, offset in enumerate(k):
+        left_col, right_col = j_left - offset, j_right + offset
+        left = (density[:, :, left_col] - background[None, :]) * inverse_background[None, :]
+        right = (density[:, :, right_col] - background[None, :]) * inverse_background[None, :]
+        for ci, indices in enumerate(cycles):
+            z_left = lockin_projection(left[indices], times[indices], omega)
+            z_right = lockin_projection(right[indices], times[indices], omega)
+            z_cycles[ci, :, i] = 0.5 * (z_left + z_right)
+        quiet_pair = 0.5 * (left[quiet] + right[quiet])
+        z_quiet[:, i] = lockin_projection(quiet_pair, times[quiet], omega)
+
+    z_mean = z_cycles.mean(axis=0)
+    exterior = k >= 1
+    return {
+        "n_azi": int(density.shape[2]), "radial_cells": radial, "k": k,
+        "s_km": (k[None, :] - 0.5) * (float(params.mars_radius) + radial[:, None]) * dphi,
+        "j_left": j_left, "j_right": j_right, "n_phi": n_phi, "n_wedge": n_wedge,
+        "dphi": dphi, "mars_radius_km": float(params.mars_radius),
+        "period_s": period, "frequency_hz": frequency, "omega": omega,
+        "Z_sym": z_mean, "Z_sym_cycles": z_cycles, "Z_quiet": z_quiet,
+        "sigma_c": np.sqrt(np.mean(np.abs(z_quiet) ** 2, axis=1)),
+        "sigma_c_exterior": np.sqrt(np.mean(np.abs(z_quiet[:, exterior]) ** 2, axis=1)),
+        "sigma_c_interior": np.sqrt(np.mean(np.abs(z_quiet[:, ~exterior]) ** 2, axis=1)),
+        "background_method": background_method,
+        "cycle_start_s": float(times[cycles[0][0]]), "cycle_end_s": float(times[cycles[-1][-1]]),
+        "quiet_start_s": float(times[quiet[0]]), "quiet_end_s": float(times[quiet[-1]]),
+    }
+
+def fit_range(amplitude, distance_km, sigma_c: float, i0: int, snr_cut: float, max_distance_km: float):
+    """Contiguous outward fit range above the lock-in noise threshold."""
+    ok = np.isfinite(amplitude) & np.isfinite(distance_km) & (amplitude > snr_cut * sigma_c) & (distance_km <= max_distance_km)
+    i_end = i0 - 1
+    for i in range(i0, amplitude.size):
+        if not ok[i]:
+            break
+        i_end = i
+    return i0, i_end
+
+def _exp_decay(d, a0, length):
+    return a0 * np.exp(-d / length)
+
+def fit_exp_at(amplitude, distance_km, sigma_c: float, i0: int, i_end: int) -> dict:
+    """Exponential fit over points i0..i_end, with goodness-of-fit diagnostics
+    (L, a0 plus n, R^2, chi2, p, r_0, mask)."""
+    m = np.arange(i0, i_end + 1)
+    x = np.asarray(distance_km, dtype=float)[m]
+    y = np.asarray(amplitude, dtype=float)[m]
+    n = x.size
+    out = {"n": n, "s0": float(x[0]) if n else np.nan, "s_end": float(x[-1]) if n else np.nan}
+    if n < 3:
+        return out | {"L": np.nan, "a0": np.nan, "sigma_cov": np.nan, "r2": np.nan,
+                      "chi2_dof": np.nan, "p": np.nan, "r0": np.nan, "mask": None}
+    popt, pcov = curve_fit(_exp_decay, x, y, p0=(float(y.max()), 120.0),
+                           sigma=np.full(n, sigma_c), absolute_sigma=True,
+                           bounds=([0.0, 1.0], [np.inf, 1e5]), maxfev=40000)
+    fitted = _exp_decay(x, *popt)
+    resid = (y - fitted) / sigma_c
+    chi2 = float(np.sum(resid ** 2))
+    ss_tot = float(np.sum((y - y.mean()) ** 2))
+    mask = np.zeros(np.asarray(amplitude).size, bool)
+    mask[m] = True
+    return out | {
+        "L": float(popt[1]), "a0": float(popt[0]),
+        "sigma_cov": float(np.sqrt(pcov[1, 1])) if np.isfinite(pcov[1, 1]) and pcov[1, 1] > 0 else np.nan,
+        "r2": 1.0 - float(np.sum((y - fitted) ** 2)) / ss_tot if ss_tot > 0 else np.nan,
+        "chi2_dof": chi2 / (n - 2), "p": float(chi2dist.sf(chi2, n - 2)),
+        "r0": float(resid[0]), "mask": mask,
+    }
+
+def bootstrap_attenuation(distance_km, amplitude, mask, n_boot: int, rng) -> float:
+    """Residual bootstrap of the unweighted exponential fit; returns sigma_L.
+
+    Residuals are
+    inflated by sqrt(n/(n-2)) for the two fitted parameters and resampled with replacement.
+    """
+    d_fit = np.asarray(distance_km)[mask]
+    a_fit = np.asarray(amplitude)[mask]
+    if d_fit.size < 3:
+        return np.nan
+    span = float(max(d_fit.max() - d_fit.min(), 1.0))
+    popt, _ = curve_fit(_exp_decay, d_fit, a_fit, p0=(float(a_fit.max()), span / 2.0),
+                        bounds=([0.0, 1.0], [np.inf, 1e5]), maxfev=20000)
+    fitted = _exp_decay(d_fit, *popt)
+    residuals = (a_fit - fitted) * np.sqrt(d_fit.size / max(d_fit.size - 2, 1))
+    draws = np.full(n_boot, np.nan)
+    for i in range(n_boot):
+        synthetic = fitted + rng.choice(residuals, size=residuals.size, replace=True)
+        try:
+            p_boot, _ = curve_fit(_exp_decay, d_fit, synthetic, p0=popt,
+                                  bounds=([0.0, 1.0], [np.inf, 1e5]), maxfev=5000)
+            draws[i] = p_boot[1]
+        except RuntimeError:
+            continue
+    return float(np.nanstd(draws, ddof=1))
+
+def start_stability(red: dict, zi: int, snr_cut: float, max_distance_km: float) -> float:
+    """L with the fit start moved one pair outward (k0 = +1), or nan if under 3 points."""
+    k, A = np.asarray(red["k"]), np.abs(np.asarray(red["Z_sym"]))[zi]
+    s, sc = np.asarray(red["s_km"])[zi], float(np.asarray(red["sigma_c"])[zi])
+    i0 = int(np.where(k == K0_FIT_START + 1)[0][0])
+    _, i_end = fit_range(A, s, sc, i0, snr_cut, max_distance_km)
+    return fit_exp_at(A, s, sc, i0, i_end)["L"]
+
+def attenuation_table(red: dict, altitudes_km: Sequence[float] = (150.0, 230.0, 320.0), *,
+                      snr_cut: float = DEFAULT_SNR_CUT, max_distance_km: float = 400.0,
+                      n_boot: int = DEFAULT_N_BOOT, seed: int = DEFAULT_SEED,
+                      min_points: int = MIN_FIT_POINTS) -> list[dict]:
+    """Table S3 rows for one reduction: L_att with the bootstrap and cycle-to-cycle terms.
+
+    Recipe: fixed start k0 = 0,
+    contiguous points above snr_cut*sigma_c, a 2000-draw residual bootstrap (one rng per run,
+    seeded with ``seed``, drawn in altitude order), and half the difference of the lengths
+    fitted to the cycle-4 and cycle-5 moduli over the same range, combined in quadrature.
+    ``L_att_km`` is nan when fewer than ``min_points`` points pass (the table's dashes).
+    """
+    k = np.asarray(red["k"])
+    s_all, radial = np.asarray(red["s_km"]), np.asarray(red["radial_cells"])
+    A, A_cyc = np.abs(np.asarray(red["Z_sym"])), np.abs(np.asarray(red["Z_sym_cycles"]))
+    i0 = int(np.where(k == K0_FIT_START)[0][0])
+    rng = np.random.default_rng(seed)
+    rows = []
+    for target in altitudes_km:
+        zi = int(np.argmin(np.abs(radial - target)))
+        s, a, sc = s_all[zi], A[zi], float(np.asarray(red["sigma_c"])[zi])
+        _, i_end = fit_range(a, s, sc, i0, snr_cut, max_distance_km)
+        fit = fit_exp_at(a, s, sc, i0, i_end)
+        sigma_boot = sigma_cycle = np.nan
+        L_cyc = [np.nan, np.nan]
+        if fit["mask"] is not None:
+            sigma_boot = bootstrap_attenuation(s, a, fit["mask"], n_boot, rng)
+            L_cyc = [fit_exp_at(A_cyc[c, zi], s, sc, i0, i_end)["L"] for c in range(A_cyc.shape[0])]
+            sigma_cycle = 0.5 * abs(L_cyc[0] - L_cyc[1])
+        quotable = fit["n"] >= min_points
+        L_plus1 = start_stability(red, zi, snr_cut, max_distance_km)
+        rows.append({
+            "run": str(red.get("alias", LABELS_REMAP.get(int(red["n_azi"]), red["n_azi"]))),
+            "n_azi": int(red["n_azi"]), "target_altitude_km": float(target),
+            "altitude_km": float(radial[zi]),
+            "cell_width_km": float((float(red["mars_radius_km"]) + radial[zi]) * float(red["dphi"])),
+            "L_att_km": fit["L"] if quotable else np.nan, "L_fit_km": fit["L"],
+            "sigma_L_boot_km": sigma_boot, "sigma_L_cycle_km": sigma_cycle,
+            "sigma_L_total_km": float(np.hypot(sigma_boot, sigma_cycle)),
+            "L_cycle4_km": L_cyc[0], "L_cycle5_km": L_cyc[1],
+            "n_points": fit["n"], "n_exterior": int(np.sum(fit["mask"] & (k >= 1))) if fit["mask"] is not None
+            else int(max(i_end - i0, 0)),
+            "r_squared": fit["r2"], "chi2_dof": fit["chi2_dof"], "p_chi2": fit["p"], "r_inner": fit["r0"],
+            "a0": fit["a0"], "s_end_km": fit["s_end"], "sigma_c": sc,
+            "sigma_c_interior": float(np.asarray(red["sigma_c_interior"])[zi]),
+            "sigma_c_exterior": float(np.asarray(red["sigma_c_exterior"])[zi]),
+            "A_k0": float(a[i0]), "A_edge_interp": float(0.5 * (a[i0] + a[i0 + 1])),
+            "L_start_plus1_km": L_plus1, "start_drift_pct": 100.0 * (L_plus1 - fit["L"]) / fit["L"],
+        })
+    return rows
+
+def plateau_scan(red: dict, zi: int):
+    """Outermost interior boundary at which a constant still describes A_c (chi2 p > 0.05)."""
+    k, A = np.asarray(red["k"]), np.abs(np.asarray(red["Z_sym"]))[zi]
+    s, sc = np.asarray(red["s_km"])[zi], float(np.asarray(red["sigma_c"])[zi])
+    best = None
+    for ib in range(3, int(np.where(k == 1)[0][0]) + 1):
+        y = A[:ib + 1]
+        a0 = float(y.mean())
+        if chi2dist.sf(float(np.sum((y - a0) ** 2) / sc ** 2), y.size - 1) > 0.05:
+            best = {"A0": a0, "s_b": float(s[ib]), "n": y.size}
+    return best
+
+def onset_scan(red: dict, zi: int, snr_cut: float, max_distance_km: float):
+    """Innermost fit start at which one exponential is adequate (p > 0.05 and |r_0| <= 2)."""
+    k, A = np.asarray(red["k"]), np.abs(np.asarray(red["Z_sym"]))[zi]
+    s, sc = np.asarray(red["s_km"])[zi], float(np.asarray(red["sigma_c"])[zi])
+    for k0 in range(-12, 7):
+        hit = np.where(k == k0)[0]
+        if hit.size == 0:
+            continue
+        _, i_end = fit_range(A, s, sc, int(hit[0]), snr_cut, max_distance_km)
+        fit = fit_exp_at(A, s, sc, int(hit[0]), i_end)
+        if fit["n"] >= 4 and fit["p"] > 0.05 and abs(fit["r0"]) <= 2.0:
+            return fit | {"k0": k0}
+    return None
+
+def plot_two_branch(red: dict, altitudes_km: Sequence[float] = (150.0, 230.0, 320.0), *,
+                    rows: Sequence[dict] | None = None, snr_cut: float = DEFAULT_SNR_CUT,
+                    max_distance_km: float = 400.0, x_limits_km: tuple[float, float] = (-700.0, 420.0)):
+    """SI Figure S5: interior plateau and exterior exponential with the transition zone shaded.
+
+    Left column: A_c on a log
+    axis, interior pairs open squares, exterior pairs filled; each branch solid over its accepted
+    range and dotted where extrapolated. Right column: exterior residuals in units of sigma_c.
+    The label quotes L with the bootstrap + cycle budget from ``rows`` when given.
+    """
+    import seaborn as sns
+    sns.set_theme(context="paper", font_scale=1.25, style="ticks")
+    x_lo, x_hi = x_limits_km
+    k, s_all, A = np.asarray(red["k"]), np.asarray(red["s_km"]), np.abs(np.asarray(red["Z_sym"]))
+    radial, sigma_c = np.asarray(red["radial_cells"]), np.asarray(red["sigma_c"])
+    interior, exterior = k <= 0, k >= 1
+    i0 = int(np.where(k == K0_FIT_START)[0][0])
+    colours = [plt.get_cmap("plasma")(v) for v in (0.10, 0.45, 0.75)]
+    fig, axes = plt.subplots(len(altitudes_km), 2, figsize=(12.5, 10.5),
+                             gridspec_kw={"width_ratios": [2.3, 1.0]})
+    axes = np.atleast_2d(axes)
+    for row, (target, colour) in enumerate(zip(altitudes_km[::-1], colours[::-1])):
+        ax, axr = axes[row, 0], axes[row, 1]
+        zi = int(np.argmin(np.abs(radial - target)))
+        sc, s = float(sigma_c[zi]), s_all[zi]
+        _, i_end = fit_range(A[zi], s, sc, i0, snr_cut, max_distance_km)
+        fit = fit_exp_at(A[zi], s, sc, i0, i_end)
+        plat = plateau_scan(red, zi)
+        onset = onset_scan(red, zi, snr_cut, max_distance_km)
+        s_on = onset["s0"] if onset else s[i0]
+        if plat is not None:
+            ax.axvspan(plat["s_b"], s_on, color="0.88", zorder=0)
+        ax.axvline(0.0, color="0.35", lw=1.2, zorder=1)
+        ax.axhline(snr_cut * sc, color="0.45", ls="--", lw=1.2, zorder=1)
+        ax.plot(s[interior], A[zi][interior], "s", ms=5.5, mfc="none", mew=1.4, color=colour, zorder=3)
+        ax.plot(s[exterior], A[zi][exterior], "o", ms=5.5, color=colour, zorder=3)
+        if plat is not None:
+            ax.plot([x_lo, plat["s_b"]], [plat["A0"]] * 2, "-", color="k", lw=2.2, zorder=4)
+            ax.plot([plat["s_b"], s_on], [plat["A0"]] * 2, ":", color="k", lw=1.5, zorder=4)
+        grid = np.linspace(x_lo, s[i_end], 400)
+        ax.plot(grid, _exp_decay(grid, fit["a0"], fit["L"]), ":", color="k", lw=1.5, zorder=4)
+        shown = grid >= s[i0]
+        ax.plot(grid[shown], _exp_decay(grid[shown], fit["a0"], fit["L"]), "-", color="k", lw=2.2, zorder=4)
+        ax.plot(s[i0], A[zi][i0], "*", ms=19, color=colour, mec="k", mew=0.8, zorder=6)
+        ax.set_yscale("log")
+        ax.set_xlim(x_lo, x_hi)
+        ax.set_ylim(0.5 * sc, 3.0 * (plat["A0"] if plat else A[zi].max()))
+        ax.set_ylabel(r"$A_c = |Z|$")
+        ax.grid(alpha=0.25)
+        sig = fit["sigma_cov"]
+        if rows is not None:
+            match = [r for r in rows if r["n_azi"] == int(red["n_azi"]) and abs(r["altitude_km"] - radial[zi]) < 0.5]
+            if match and np.isfinite(match[0]["sigma_L_total_km"]):
+                sig = match[0]["sigma_L_total_km"]
+        ax.text(0.015, 0.065, f"$r-R_M \\approx {radial[zi]:.0f}$ km   |   "
+                f"$L = {fit['L']:.1f} \\pm {sig:.1f}$ km, $n = {fit['n']}$",
+                transform=ax.transAxes, fontsize=11)
+        ax.text(x_hi, snr_cut * sc, f"  ${snr_cut:g}\\sigma_c$", fontsize=10, color="0.35",
+                va="center", ha="left", clip_on=False)
+        axr.axhline(0.0, color="0.45", ls=":", lw=1.2)
+        for level in (-2, 2):
+            axr.axhline(level, color="0.75", ls="--", lw=1.0)
+        m = np.arange(i0, i_end + 1)
+        axr.plot(s[m], (A[zi][m] - _exp_decay(s[m], fit["a0"], fit["L"])) / sc, "o-", ms=5, lw=1.0, color=colour)
+        axr.axvline(0.0, color="0.6", lw=1.0)
+        axr.set_ylim(-4, 4)
+        axr.set_ylabel(r"residual $/\,\sigma_c$")
+        axr.grid(alpha=0.25)
+    axes[0, 0].text(0.04, 0.12, "wedge interior", transform=axes[0, 0].transAxes, fontsize=11, color="0.35")
+    axes[-1, 0].set_xlabel(r"signed distance from wedge edge, $s$ (km)")
+    axes[-1, 1].set_xlabel(r"$s$ (km)")
+    handles = [
+        Line2D([0], [0], marker="s", color="0.35", mfc="none", mew=1.4, ls="none", ms=6, label="interior pair ($k \\leq 0$)"),
+        Line2D([0], [0], marker="o", color="0.35", ls="none", ms=6, label="exterior pair ($k \\geq 1$)"),
+        Line2D([0], [0], marker="*", color="0.35", mec="k", ls="none", ms=13, label="fit start, $k=0$"),
+        Line2D([0], [0], color="k", lw=2.2, label="branch over its accepted range"),
+        Line2D([0], [0], color="k", lw=1.5, ls=":", label="same branch, extrapolated"),
+        Line2D([0], [0], color="0.88", lw=8, label="transition zone (neither model)"),
+    ]
+    fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 1.0), ncol=3,
+               fontsize=10, frameon=False, columnspacing=1.4, handletextpad=0.6)
+    fig.subplots_adjust(top=0.91)
+    return fig
+
+def lockin_time_windows(run, red: dict, altitude_km: float = PERIOD_DETECTION_ALTITUDE_KM,
+                        distances_km: Sequence[float] = (0.0, 355.0), *,
+                        background_method: str = "azimean_preforcing") -> list[dict]:
+    """Pair-averaged time series in forcing cycles 4-5 at chosen distances from the edge.
+
+    Each distance d is bracketed by the symmetric pairs k and k+1 with
+    s_k <= d < s_{k+1}; their four columns are averaged, so the series is centred at
+    k*cell exactly (s = 0 for k = 0, 1) and its lock-in amplitude is the mean of the two
+    pairs' complex amplitudes. Uses the reduction's period, omega and cycle windows.
+    """
+    params, density = run.params, np.asarray(run.density_data)
+    times, radial = np.asarray(params.time, dtype=float), np.asarray(params.radial_cells, dtype=float)
+    background = np.asarray(background_profiles(run, background_method)["density"], dtype=float)
+    zi = int(np.argmin(np.abs(radial - altitude_km)))
+    j_left, j_right, omega, period = int(red["j_left"]), int(red["j_right"]), float(red["omega"]), float(red["period_s"])
+    cell_km = (float(red["mars_radius_km"]) + radial[zi]) * float(red["dphi"])
+    wave_start, wave_end = float((params.start_step_wave * params.timestep)), float((params.final_step_wave * params.timestep))
+    cycles = []
+    for cycle in range(N_CYCLES_START, N_CYCLES_END):
+        start = wave_start + cycle * period
+        cycles.append(np.where((times >= start) & (times < min(start + period, wave_end)))[0])
+    out = []
+    for d in distances_km:
+        k_lo = int(np.floor(d / cell_km + 0.5))
+        cols = [j_left - k_lo, j_right + k_lo, j_left - k_lo - 1, j_right + k_lo + 1]
+        delta = (density[:, zi, cols] - background[zi]) / background[zi]
+        series = delta.mean(axis=1)
+        z_cyc = [lockin_projection(series[idx], times[idx], omega) for idx in cycles]
+        out.append({"altitude_km": float(radial[zi]), "s_km": k_lo * cell_km, "k_pairs": (k_lo, k_lo + 1),
+                    "times": [times[idx] for idx in cycles], "series": [series[idx] for idx in cycles],
+                    "Z": complex(np.mean(z_cyc)), "sigma_c": float(np.asarray(red["sigma_c"])[zi]),
+                    "period_s": period, "omega": omega})
+    return out
+
+def plot_lockin_time_windows(windows: Sequence[dict]):
+    """SI Figure S6: cycle-4/5 pair-averaged series and the cycle-averaged projection."""
+    import seaborn as sns
+    sns.set_theme(context="talk", font_scale=1.2, style="whitegrid")  # the published panel's look
+    fig, axes = plt.subplots(len(windows), 1, figsize=(9, 6), sharex=True)
+    for ax, w in zip(np.atleast_1d(axes), windows):
+        for i, (t, y) in enumerate(zip(w["times"], w["series"])):
+            ax.plot(t, y, "o-", ms=3, alpha=0.45, label="normalized density" if i == 0 else "_nolegend_")
+            ax.plot(t, np.real(w["Z"] * np.exp(1j * w["omega"] * t)), "k-", lw=2,
+                    label="forcing-frequency projection" if i == 0 else "_nolegend_")
+        ylo, yhi = ax.get_ylim()
+        ax.set_ylim(ylo, yhi + 0.14 * (yhi - ylo))
+        ax.text(
+            0.018, 0.92,
+            f"{round(w['altitude_km'], -1):.0f} km, $s = {w['s_km']:.0f}$ km",
+            transform=ax.transAxes, fontsize=15,
+            va="top", ha="left",
+            bbox=dict(boxstyle="round,pad=0.25", facecolor="white", edgecolor="none", alpha=0.85),
+        )
+        ax.set_ylabel(r"$(n-n_0)/n_0$")
+        ax.grid(alpha=0.3)
+        ax.legend(fontsize=10.5, loc="upper right", frameon=True, framealpha=0.9, handlelength=2.0)
+    np.atleast_1d(axes)[-1].set_xlabel("Time (s)")
+    fig.tight_layout()
+    return fig
+
+def plot_attenuation_panels(
+    reductions: Mapping[int, dict],
+    plot_azi: Sequence[int] = (512, 640, 1024),
+    altitudes_km: Sequence[float] = (150.0, 230.0, 320.0),
+    *,
+    snr_cut: float = DEFAULT_SNR_CUT,
+    max_distance_km: float = 400.0,
+    x_limits_km: tuple[float, float] = (-70.0, 400.0),
+):
+    """Draw the manuscript Figure 4c signed-distance attenuation stack.
+
+    Negative signed distance is labeled ``source interior`` and zero is marked
+    ``source edge``. Returns a Figure; callers choose where to save it.
+    """
+    panel_azi = [int(n) for n in plot_azi if int(n) in reductions]
+    if not panel_azi:
+        raise ValueError("No requested azimuthal resolutions are present in reductions.")
+    colors = [VIRIDIS_COLORS[AZI_CELLS.index(n)] for n in panel_azi]
+    fig, axes = plt.subplots(len(altitudes_km), 1, figsize=(5.0, 10.0), sharex=True)
+    axes = np.atleast_1d(axes)
+    for row, target in enumerate(altitudes_km[::-1]):
+        ax = axes[row]
+        ax.axvspan(x_limits_km[0], 0.0, color="0.92", zorder=0)
+        ax.axvline(0.0, color="0.35", lw=1.2, zorder=1)
+        top = 0.0
+        for n_azi, color in zip(panel_azi, colors):
+            red = reductions[n_azi]
+            k = np.asarray(red["k"])
+            distance = np.asarray(red["s_km"])
+            amplitude_cube = np.abs(red["Z_sym"])
+            zi = int(np.argmin(np.abs(np.asarray(red["radial_cells"]) - target)))
+            sigma = float(np.asarray(red["sigma_c"])[zi])
+            i0 = int(np.where(k == K0_FIT_START)[0][0])
+            visible = (distance[zi] >= x_limits_km[0]) & (distance[zi] <= x_limits_km[1]) & (k >= K0_FIT_START)
+            d, a = distance[zi][visible], amplitude_cube[zi][visible]
+            detected = a > snr_cut * sigma
+            ax.errorbar(d[detected], a[detected], yerr=2 * sigma, marker="o", ms=6,
+                        lw=1.8, alpha=0.7, elinewidth=1.2, color=color, zorder=3)
+            weak = ~detected
+            if weak.any():
+                ax.plot(d[weak], a[weak], "o", ms=6, mfc="white", mec=color, mew=1.5, zorder=5)
+            if a.size:
+                top = max(top, float(np.nanmax(a)))
+
+        ref = reductions.get(1024)
+        if ref is not None:
+            zi = int(np.argmin(np.abs(np.asarray(ref["radial_cells"]) - target)))
+            sigma = float(np.asarray(ref["sigma_c"])[zi])
+            k = np.asarray(ref["k"])
+            i0 = int(np.where(k == K0_FIT_START)[0][0])
+            amplitude = np.abs(np.asarray(ref["Z_sym"])[zi])
+            _, i_end = fit_range(amplitude, np.asarray(ref["s_km"])[zi], sigma, i0, snr_cut, max_distance_km)
+            fit = fit_exp_at(amplitude, np.asarray(ref["s_km"])[zi], sigma, i0, i_end)
+            if np.isfinite(fit["L"]):
+                ax.axvline(fit["L"], color="0.45", ls="--", lw=2.0, alpha=0.8, zorder=2)
+            actual_altitude = float(np.asarray(ref["radial_cells"])[zi])
+        else:
+            actual_altitude = float(target)
+        ax.set_ylim(0.0, 1.15 * top if top > 0 else 1.0)
+        ax.text(0.97, 0.92, rf"$r-R_M \approx$ {round(actual_altitude, -1):.0f} km",
+                transform=ax.transAxes, fontsize=15, va="top", ha="right",
+                bbox=dict(boxstyle="round", facecolor="wheat", alpha=0.2))
+        ax.grid(True, alpha=0.3)
+        ax.tick_params(axis="both", labelsize=15, which="both", direction="out", top=False, right=False)
+        ax.yaxis.set_major_locator(MaxNLocator(nbins=4, steps=[1, 2, 2.5, 5, 10]))
+
+    axes[0].text(0.035, 0.10, "source interior", transform=axes[0].transAxes,
+                 fontsize=11, color="0.35", ha="left", va="bottom")
+    axes[0].text(0.0, 0.90, "source edge", transform=axes[0].get_xaxis_transform(),
+                 fontsize=10, color="0.35", ha="left", va="top")
+    axes[len(axes) // 2].set_ylabel(r"Coherent density amplitude  $A_c = |Z|$", fontsize=17)
+    axes[-1].set_xlabel("Signed distance from source edge, $s$ (km)", fontsize=17)
+    axes[-1].set_xlim(*x_limits_km)
+
+    handles = [Line2D([0], [0], color=color, marker="o", ms=6, lw=2,
+                      label=f"{LABELS_REMAP[n]} ({n} cells)") for n, color in zip(panel_azi, colors)]
+    handles += [
+        Line2D([0], [0], color="0.35", marker="o", ms=6, mfc="white", mew=1.5, ls="none",
+               label=f"below ${snr_cut:g}\\sigma_c$ (excluded)"),
+        Line2D([0], [0], color="0.45", ls="--", lw=2, label=r"$L_{\rm att}$ (S6)"),
+    ]
+    fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 1.0), ncol=2,
+               fontsize=9, frameon=False, columnspacing=1.0, handletextpad=0.5)
+    fig.subplots_adjust(top=0.90, hspace=0.10)
+    return fig
+
+
+# --- Pre-forcing transport profiles of S6: mean free path, thermal speed, viscosity (Table 3, Figure 4b) --------------
+CHAPMAN_ENSKOG_NU_PREFACTOR = 5.0 * np.pi / 32.0   # Bird (1994, Ch. 4) hard-sphere nu / (c_bar * lambda)
+
+VHS_OMEGA_ATOMIC_O = 0.67                          # HARRAH MOD_Species.f90 / MOD_Collisions.f90 O-O VHS exponent
+
+VHS_SIGMA_REF_M2 = 4.5e-20                         # HARRAH O-O VHS reference cross section [m^2] at T_ref = 273 K
+
+VHS_T_REF_K = 273.0
+
+ATOMIC_O_MASS_AMU = 15.999
+
+BOLTZMANN_K_JK = 1.380649e-23
+
+AMU_KG = 1.66053906660e-27
+
+MONATOMIC_GAMMA = 5.0 / 3.0                        # Elastic atomic O collisions (3 translational DOF)
+
+MONATOMIC_PRANDTL = 2.0 / 3.0                      # Chapman-Enskog / Eucken monatomic Prandtl number
+
+def vhs_viscosity_factor(omega: float = VHS_OMEGA_ATOMIC_O) -> float:
+    """Bird (1994, Eq. 3.65 / 4.64) VHS ratio of (mu / (rho * c_bar * lambda_VHS)) to (5*pi/32).
+
+    For a Variable Hard Sphere gas with viscosity temperature index omega (mu ~ T^omega) and
+    HARRAH's VHS mean free path definition lambda_VHS = c_bar / nu_coll,VHS, the Chapman-Enskog
+    prefactor 5*pi/32 is multiplied by 24 / ((5 - 2*omega)*(7 - 2*omega)). For omega = 1/2
+    (hard sphere) this factor is 1; for atomic O in HARRAH (omega = 0.67) it is 1.1585447,
+    giving C_VHS = 15*pi / (2*(5 - 2*omega)*(7 - 2*omega)) = 0.5686993.
+    """
+    return 24.0 / ((5.0 - 2.0 * omega) * (7.0 - 2.0 * omega))
+
+def compute_preforcing_transport_profiles(
+    run,
+    *,
+    n_snapshots: int | None = None,
+    vhs_omega: float = VHS_OMEGA_ATOMIC_O,
+    gamma: float = MONATOMIC_GAMMA,
+    prandtl: float = MONATOMIC_PRANDTL,
+) -> dict:
+    """Compute domain-averaged pre-forcing vertical profiles of lambda(z), c_bar(z), nu(z), D(z), and delta(z).
+
+    Reads the run folder's preforcing_fields.npz. Uses the standard S1-S6 pre-forcing steady-state window (last ``PREFORCING_SNAPSHOTS`` = 17
+    outputs strictly prior to ``wave_start_time``, averaged over all azimuthal cells and snapshots).
+    """
+    run.load_parameters()
+    params = run.params
+    end_idx = forcing_start_index(params)
+    if n_snapshots is None:
+        n_snapshots = PREFORCING_SNAPSHOTS
+    start_idx = end_idx - int(n_snapshots)
+    if start_idx < 0:
+        raise ValueError(f"Requested {n_snapshots} pre-forcing snapshots, but forcing starts at index {end_idx}.")
+    time_slice = slice(start_idx, end_idx)
+    pre_times = np.asarray(params.time[time_slice], dtype=float)
+    altitude_km = np.asarray(params.radial_cells, dtype=float)
+
+    # the solver's own fields over the pre-forcing window, saved in the run folder; density and temperature
+    # from density_data.npy and temperature_data.npy
+    saved = np.load(Path(run.data_dir) / "preforcing_fields.npz")
+    if (int(saved["start_index"]), int(saved["end_index"])) != (start_idx, end_idx):
+        raise ValueError("preforcing_fields.npz holds a different pre-forcing window")
+
+    def _slice_field(field_name: str) -> np.ndarray:
+        if field_name in saved.files:
+            return np.asarray(saved[field_name], dtype=float)
+        arr = np.load(Path(run.data_dir) / f"{field_name}_data.npy", mmap_mode="r")
+        return np.asarray(arr[time_slice], dtype=float)
+
+    mfp_2d = _slice_field("mean_free_path")
+    c_2d = _slice_field("thermal_vel")
+    scale_h_2d = _slice_field("scale_height")
+    kn_2d = _slice_field("knudsen")
+    density_2d = _slice_field("density")
+    temp_trans_2d = _slice_field("temp_trans")
+    temp_kin_2d = _slice_field("temperature")
+    num_part_2d = _slice_field("number_particles")
+
+    n_azi = int(mfp_2d.shape[2])
+
+    # Direct azimuthal + pre-forcing steady-state average across (time, azimuth)
+    mean_free_path_m = mfp_2d.mean(axis=(0, 2))
+    thermal_speed_ms = c_2d.mean(axis=(0, 2))
+    scale_height_m = scale_h_2d.mean(axis=(0, 2))
+    density_m3 = density_2d.mean(axis=(0, 2))
+    temp_trans_cell_K = temp_trans_2d.mean(axis=(0, 2))
+    temp_kin_cell_K = temp_kin_2d.mean(axis=(0, 2))
+    mean_particles_per_cell = num_part_2d.mean(axis=(0, 2))
+
+    # Particle-weighted & occupied-cell diagnostics (relevant above ~570 km where fine cells can have <=1 particle)
+    valid_mask = (temp_trans_2d > 0.0) & (mfp_2d > 0.0) & (mfp_2d < 0.99e9)
+    valid_cell_fraction = valid_mask.mean(axis=(0, 2))
+    part_sum = np.sum(num_part_2d, axis=(0, 2))
+    thermal_speed_pw_ms = np.where(part_sum > 0, np.sum(c_2d * num_part_2d, axis=(0, 2)) / part_sum, np.nan)
+    temp_trans_pw_K = np.where(part_sum > 0, np.sum(temp_trans_2d * num_part_2d, axis=(0, 2)) / part_sum, np.nan)
+
+    mean_free_path_valid_m = np.array([
+        mfp_2d[:, i, :][valid_mask[:, i, :]].mean() if valid_mask[:, i, :].any() else np.nan
+        for i in range(altitude_km.size)
+    ], dtype=float)
+    thermal_speed_valid_ms = np.array([
+        c_2d[:, i, :][valid_mask[:, i, :]].mean() if valid_mask[:, i, :].any() else np.nan
+        for i in range(altitude_km.size)
+    ], dtype=float)
+    scale_height_valid_m = np.array([
+        scale_h_2d[:, i, :][valid_mask[:, i, :]].mean() if valid_mask[:, i, :].any() else np.nan
+        for i in range(altitude_km.size)
+    ], dtype=float)
+
+    # Exact HARRAH VHS formula applied to domain-averaged density_m3 and temp_trans_pw_K (immune to empty-cell sentinels)
+    m_kg = ATOMIC_O_MASS_AMU * AMU_KG
+    c_mb_ms = np.sqrt(8.0 * BOLTZMANN_K_JK * temp_trans_pw_K / (np.pi * m_kg))
+    v_rel_ms = np.sqrt(4.0 * BOLTZMANN_K_JK * temp_trans_pw_K / (np.pi * m_kg))
+    coll_freq_s = 2.0 * density_m3 * VHS_SIGMA_REF_M2 * v_rel_ms * (VHS_T_REF_K / temp_trans_pw_K) ** (vhs_omega - 0.5)
+    mean_free_path_from_bg_m = c_mb_ms / coll_freq_s
+
+    knudsen_number = mean_free_path_m / scale_height_m
+    knudsen_from_bg = mean_free_path_from_bg_m / scale_height_valid_m
+
+    # Exobase altitude where lambda(z) == H(z) (Kn == 1) via log-linear interpolation
+    log_kn = np.log(knudsen_number)
+    cross_idx = int(np.where(np.diff(np.sign(log_kn)) > 0)[0][0])
+    frac = -log_kn[cross_idx] / (log_kn[cross_idx + 1] - log_kn[cross_idx])
+    exobase_altitude_km = float(altitude_km[cross_idx] + frac * (altitude_km[cross_idx + 1] - altitude_km[cross_idx]))
+
+    # Period P and angular frequency omega configured in simulation parameters
+    period_s = float(params.wave_period)
+    omega_rad_s = float(params.omega_freq)
+
+    # 1. Standard Chapman-Enskog prefactor: nu = (5*pi/32) * c_bar * lambda
+    ce_prefactor = CHAPMAN_ENSKOG_NU_PREFACTOR
+    diff_factor = 4.0 / 3.0 + (gamma - 1.0) / prandtl  # = 7/3 for monatomic O (gamma=5/3, Pr=2/3)
+    nu_m2s = ce_prefactor * thermal_speed_ms * mean_free_path_m
+    D_m2s = diff_factor * nu_m2s
+    delta_m = np.sqrt(D_m2s * period_s / np.pi)
+    delta_km = delta_m / 1.0e3
+
+    # 2. VHS viscosity temperature-index corrected variant (omega = 0.67, Bird 1994 Eq. 3.65 / 4.64)
+    vhs_corr = vhs_viscosity_factor(vhs_omega)
+    vhs_prefactor = ce_prefactor * vhs_corr
+    nu_vhs_m2s = vhs_prefactor * thermal_speed_ms * mean_free_path_m
+    D_vhs_m2s = diff_factor * nu_vhs_m2s
+    delta_vhs_km = np.sqrt(D_vhs_m2s * period_s / np.pi) / 1.0e3
+
+    # 3. Background-reconstructed transport profiles (eliminates empty-cell effects above ~570 km)
+    nu_from_bg_m2s = ce_prefactor * thermal_speed_pw_ms * mean_free_path_from_bg_m
+    D_from_bg_m2s = diff_factor * nu_from_bg_m2s
+    delta_from_bg_km = np.sqrt(D_from_bg_m2s * period_s / np.pi) / 1.0e3
+
+    return {
+        "n_azi": n_azi,
+        "altitude_km": altitude_km,
+        "mean_free_path_m": mean_free_path_m,
+        "thermal_speed_ms": thermal_speed_ms,
+        "nu_m2s": nu_m2s,
+        "D_m2s": D_m2s,
+        "delta_km": delta_km,
+        "nu_vhs_m2s": nu_vhs_m2s,
+        "D_vhs_m2s": D_vhs_m2s,
+        "delta_vhs_km": delta_vhs_km,
+        "scale_height_m": scale_height_m,
+        "scale_height_km": scale_height_m / 1.0e3,
+        "knudsen_number": knudsen_number,
+        "density_m3": density_m3,
+        "temp_trans_K": temp_trans_cell_K,
+        "temp_kin_K": temp_kin_cell_K,
+        "mean_particles_per_cell": mean_particles_per_cell,
+        "valid_cell_fraction": valid_cell_fraction,
+        "mean_free_path_valid_m": mean_free_path_valid_m,
+        "thermal_speed_valid_ms": thermal_speed_valid_ms,
+        "thermal_speed_pw_ms": thermal_speed_pw_ms,
+        "temp_trans_pw_K": temp_trans_pw_K,
+        "mean_free_path_from_bg_m": mean_free_path_from_bg_m,
+        "knudsen_from_bg": knudsen_from_bg,
+        "nu_from_bg_m2s": nu_from_bg_m2s,
+        "D_from_bg_m2s": D_from_bg_m2s,
+        "delta_from_bg_km": delta_from_bg_km,
+        "exobase_altitude_km": exobase_altitude_km,
+        "wave_start_time_s": float((params.start_step_wave * params.timestep)),
+        "wave_start_step": int(round((params.start_step_wave * params.timestep) / params.timestep)),
+        "forcing_start_index": int(end_idx),
+        "preforcing_start_index": int(start_idx),
+        "preforcing_end_index": int(end_idx - 1),
+        "preforcing_n_snapshots": int(n_snapshots),
+        "preforcing_time_start_s": float(pre_times[0]),
+        "preforcing_time_end_s": float(pre_times[-1]),
+        "preforcing_times_s": pre_times,
+        "wave_period_s": period_s,
+        "omega_freq_rad_s": omega_rad_s,
+        "ce_prefactor": ce_prefactor,
+        "vhs_omega": float(vhs_omega),
+        "vhs_correction_factor": float(vhs_corr),
+        "vhs_prefactor": float(vhs_prefactor),
+        "gamma": float(gamma),
+        "prandtl": float(prandtl),
+        "stokes_diffusivity_factor": float(diff_factor),
+    }
+
+
+def cached_transport_profiles(name="S6", recompute=False):
+    """compute_preforcing_transport_profiles for run `name`, cached in OUTPUT_DIR/analysis."""
+    path = output_dir("analysis") / f"preforcing_transport_{name}_azimean_preforcing.npz"
+    if path.exists() and not recompute:
+        with np.load(path) as f:
+            return {k: f[k] for k in f.files}
+    profiles = compute_preforcing_transport_profiles(_loader_class()(str(run_path(name))))
+    np.savez_compressed(path, **profiles)
+    print(f"Saved {path}")
+    return profiles
+
+
+def cached_lockin_reduction(name, background="azimean_preforcing", recompute=False):
+    """compute_symmetric_lockin_reduction for run `name`, cached in OUTPUT_DIR/analysis."""
+    path = output_dir("analysis") / f"lockin_attenuation_{name}_{background}.npz"
+    if not path.exists() or recompute:
+        reduction = compute_symmetric_lockin_reduction(load_run(name), background_method=background)
+        reduction["alias"] = np.asarray(name)
+        np.savez_compressed(path, **reduction)
+        print(f"Saved {path}")
+    with np.load(path) as f:
+        red = {key: f[key] for key in f.files}
+    red["alias"] = name
+    return red
+
+
+# --- Vertical phase lag and lambda_z (Figure 5c, Section 3.3) ---------------------------------------------------------
+ALT_MIN_KM = 150.0  # lowest altitude, also the phase reference
+
+ALT_MAX_KM = 420.0
+
+PERIOD_ALT_KM = 230.0  # altitude whose perturbation sets the detected period
+
+SPLIT_ALT_KM = 280.0  # lower / upper lambda_z segments
+
+SEGMENTS = ("full", "lower", "upper")
+
+# Columns scanned for the quoted lambda_z: offsets evenly spread across the central half of the forced
+# wedge, as fractions of its width (duplicates dropped on coarse grids: S1 keeps 7 distinct columns).
+COLUMN_FRACTIONS = np.linspace(-0.25, 0.25, 11)
+
+OFFSET_REFERENCE_ALT_KM = 230.0  # altitude at which column offsets are converted to km
+
+XCORR_WINDOW_PERIODS = (1, 7)  # first pass: forcing periods 1-7
+
+XCORR_MAX_LAG_PERIODS = 1.5
+
+TARGET_CYCLE = 4  # second pass: zero crossings TARGET_CYCLE-2 .. TARGET_CYCLE
+
+RMS_SEARCH_WIDTH = 0.2  # third pass: +- periods around the first-pass lag
+
+RMS_GRID_POINTS = 100
+
+RMS_REFINE_HALF_WIDTH = 0.05
+
+def xcorr_lag(wf_ref, wf_target, time_seconds, period) -> float:
+    """Lag of wf_target behind wf_ref [periods]: cross-correlation peak within +-1.5 periods."""
+    ref = (wf_ref - np.mean(wf_ref)) / np.std(wf_ref)
+    tgt = (wf_target - np.mean(wf_target)) / np.std(wf_target)
+    xcorr = np.correlate(tgt, ref, mode="full")
+    lags = np.arange(-len(wf_ref) + 1, len(wf_ref))
+    dt_step = time_seconds[1] - time_seconds[0]
+    max_lag = int(XCORR_MAX_LAG_PERIODS * period / dt_step)
+    centre = len(wf_ref) - 1
+    lo, hi = max(0, centre - max_lag), min(len(xcorr), centre + max_lag)
+    return lags[lo + np.argmax(xcorr[lo:hi])] * dt_step / period
+
+def positive_zero_crossings(signal, times) -> np.ndarray:
+    """Times where the signal crosses zero upward (linear interpolation)."""
+    out = []
+    for i in range(1, len(signal)):
+        if signal[i - 1] < 0 and signal[i] >= 0:
+            frac = -signal[i - 1] / (signal[i] - signal[i - 1])
+            out.append(times[i - 1] + frac * (times[i] - times[i - 1]))
+    return np.array(out)
+
+def _standardise(wf):
+    out = np.full_like(wf, np.nan)
+    ok = ~np.isnan(wf)
+    out[ok] = (wf[ok] - np.mean(wf[ok])) / np.std(wf[ok])
+    return out
+
+def rms_for_shift(shift_periods, wf_ref, wf_target, time_periods) -> float:
+    """RMS difference of the standardised reference and the target advanced by shift_periods."""
+    lag = int(round(shift_periods / (time_periods[1] - time_periods[0])))
+    if np.sum(~np.isnan(wf_ref)) < 10 or np.sum(~np.isnan(wf_target)) < 10:
+        return np.inf
+    ref, tgt = _standardise(wf_ref), _standardise(wf_target)
+    if abs(lag) >= len(tgt):
+        return np.inf
+    if lag > 0:
+        shifted = np.concatenate([tgt[lag:], np.full(lag, np.nan)])
+    elif lag < 0:
+        shifted = np.concatenate([np.full(-lag, np.nan), tgt[:lag]])
+    else:
+        shifted = tgt.copy()
+    both = ~np.isnan(ref) & ~np.isnan(shifted)
+    if np.sum(both) < 10:
+        return np.inf
+    return float(np.sqrt(np.mean((ref[both] - shifted[both]) ** 2)))
+
+def optimal_lag(wf_ref, wf_target, time_periods, initial_lag) -> Tuple[float, float]:
+    """RMS-minimising lag [periods] within +-RMS_SEARCH_WIDTH of initial_lag (never below 0)."""
+    lo, hi = max(0.0, initial_lag - RMS_SEARCH_WIDTH), initial_lag + RMS_SEARCH_WIDTH
+    grid = np.linspace(lo, hi, RMS_GRID_POINTS)
+    rms = np.array([rms_for_shift(g, wf_ref, wf_target, time_periods) for g in grid])
+    best = grid[np.argmin(rms)]
+    bounds = (max(lo, best - RMS_REFINE_HALF_WIDTH), min(hi, best + RMS_REFINE_HALF_WIDTH))
+    res = minimize_scalar(lambda x: rms_for_shift(x, wf_ref, wf_target, time_periods), bounds=bounds,
+                          method="bounded")
+    return float(res.x), float(res.fun)
+
+def odr_line(x, y, xerr, yerr):
+    """Orthogonal-distance straight-line fit: (slope, intercept, slope SE, reduced chi^2)."""
+    out = ODR(RealData(x, y, sx=xerr, sy=yerr), Model(lambda b, xx: b[0] * xx + b[1]),
+              beta0=list(np.polyfit(x, y, 1))).run()
+    dof = len(x) - 2
+    return out.beta[0], out.beta[1], out.sd_beta[0], (out.sum_square / dof if dof > 0 else np.nan)
+
+def vertical_wavelength(alts, lags, lag_err, alt_err) -> Tuple[float, float, int, float]:
+    """lambda_z [km] = 1 / slope of lag vs altitude, its SE, points used, reduced chi^2 (lags > 0.001 only)."""
+    ok = (lags > 0.001) & (lag_err > 0) & (alt_err > 0)
+    if ok.sum() < 3:
+        return np.nan, np.nan, 0, np.nan
+    slope, _, slope_se, chi2 = odr_line(alts[ok], lags[ok], alt_err[ok], lag_err[ok])
+    if slope == 0:
+        return np.inf, np.inf, int(ok.sum()), chi2
+    return 1.0 / slope, slope_se / slope ** 2, int(ok.sum()), chi2
+
+# ------------------------------------------------------------------ one column
+def column_phase_lags(run, bg_density: np.ndarray, column: int) -> Dict[str, Any]:
+    """Three-pass phase lags vs altitude in one azimuth column, and its lambda_z (full/lower/upper)."""
+    p = run.params
+    time = np.asarray(p.time)
+    wave_start, wave_end = p.start_step_wave * p.timestep, p.final_step_wave * p.timestep
+    dens = run.density_data
+
+    def pert(t_idx, z_idx):
+        return (dens[t_idx, z_idx, column] - bg_density[z_idx]) / bg_density[z_idx] * 100
+
+    # 0. period at 230 km
+    wave_mask = (time >= wave_start) & (time <= wave_end)
+    z230 = int(np.argmin(np.abs(p.radial_cells - PERIOD_ALT_KM)))
+    period = detect_wave_period(time[wave_mask], pert(np.where(wave_mask)[0], z230))[0]
+
+    alt_idx = np.where((p.radial_cells >= ALT_MIN_KM) & (p.radial_cells <= ALT_MAX_KM))[0]
+    alts = np.asarray(p.radial_cells)[alt_idx]
+    alt_err = (np.diff(p.radial_edges) / 1e3)[alt_idx]
+
+    # 1. cross-correlation over forcing periods 1-7
+    g0 = wave_start + XCORR_WINDOW_PERIODS[0] * period
+    g_mask = (time >= g0) & (time <= min(wave_start + XCORR_WINDOW_PERIODS[1] * period, wave_end))
+    g_idx, g_times = np.where(g_mask)[0], time[g_mask]
+    wf_g = np.array([pert(g_idx, z) for z in alt_idx])
+    xlag = np.zeros(len(alt_idx))
+    for i in range(1, len(alt_idx)):
+        xlag[i] = xcorr_lag(wf_g[0], wf_g[i], g_times, period)
+    xlag = np.maximum.accumulate(xlag)  # non-decreasing with altitude
+
+    # 2. two-cycle window at the reference altitude, shifted by the first-pass lags
+    f_mask = (time >= g0) & (time <= wave_end)
+    crossings = positive_zero_crossings(pert(np.where(f_mask)[0], alt_idx[0]), time[f_mask])
+    cycle = TARGET_CYCLE if len(crossings) >= 3 else max(2, len(crossings))
+    c_start = crossings[cycle - 2]
+    c_end = crossings[cycle] if cycle < len(crossings) else c_start + 2 * period
+    w_start, w_end = c_start + xlag * period, c_end + xlag * period
+    a_mask = (time >= w_start.min()) & (time <= min(w_end.max(), time[-1]))
+    a_idx, a_times = np.where(a_mask)[0], time[a_mask]
+    t_periods = (a_times - wave_start) / period
+    wf = np.array([np.where((a_times >= s) & (a_times <= e), pert(a_idx, z), np.nan)
+                   for z, s, e in zip(alt_idx, w_start, w_end)])
+
+    # 3. constrained RMS alignment
+    lag = np.zeros(len(alt_idx))
+    rms = np.zeros(len(alt_idx))
+    for i in range(1, len(alt_idx)):
+        lag[i], rms[i] = optimal_lag(wf[0], wf[i], t_periods, xlag[i])
+
+    lag_err = np.full(len(alt_idx), (time[1] - time[0]) / period)
+    lag_err[0] = 0.0
+
+    # 4. lambda_z
+    lam = {"full": vertical_wavelength(alts, lag, lag_err, alt_err)}
+    low = alts <= SPLIT_ALT_KM
+    lam["lower"] = vertical_wavelength(alts[low], lag[low], lag_err[low], alt_err[low])
+    lam["upper"] = vertical_wavelength(alts[~low], lag[~low], lag_err[~low], alt_err[~low])
+    return dict(column=column, altitudes=alts, cell_width_km=alt_err, phase_lag=lag, phase_lag_xcorr=xlag,
+                phase_lag_unc=lag_err, rms_residual=rms, period=float(period), wave_start=float(wave_start),
+                window_start_s=float(c_start), window_end_s=float(c_end), wavelengths=lam,
+                waveforms=wf, time_in_periods=t_periods)
+
+# ------------------------------------------------------------------ one run
+def scan_columns(run, n_azi: int) -> Tuple[int, List[int], List[float], np.ndarray]:
+    """(centre column, scanned columns, their offsets in km at 230 km, forced columns); 1D: column 0."""
+    if n_azi == 1:
+        return 0, [0], [0.0], np.array([0])
+    osc = run.compute_osc_cols()
+    centre = int((osc[0] + osc[-1]) / 2)
+    n_wedge = osc[-1] - osc[0] + 1
+    cell_km = np.deg2rad(360.0 / n_azi) * (float(run.params.mars_radius) + OFFSET_REFERENCE_ALT_KM)
+    offsets = sorted({int(round(f * n_wedge)) for f in COLUMN_FRACTIONS})
+    return centre, [centre + o for o in offsets], [o * cell_km for o in offsets], osc
+
+def run_phase_lags(run, n_azi: int, background: str) -> Dict[str, Any]:
+    """Centre-column lags (the figure) and the lambda_z of every scanned column (the quoted values)."""
+    bg = background_profiles(run, background)
+    centre, cols, off_km, osc = scan_columns(run, n_azi)
+    results = [column_phase_lags(run, bg["density"], c) for c in cols]
+    return dict(centre=results[cols.index(centre)], columns=results, offsets_cells=[c - centre for c in cols],
+                offsets_km=off_km, centre_column=centre, forced_columns=osc, background=background,
+                background_window=bg["window"])
+
+def column_summary(lam_by_column: Dict[str, np.ndarray], is_centre: np.ndarray) -> Dict[str, Dict[str, float]]:
+    """Per segment: centre-column value and mean / std (ddof 1) / range over the scanned columns."""
+    out = {}
+    for seg in SEGMENTS:
+        vals, errs = lam_by_column[f"lambda_{seg}_km"], lam_by_column[f"lambda_{seg}_err_km"]
+        out[seg] = dict(centre_column=float(vals[is_centre][0]), centre_odr_err=float(errs[is_centre][0]),
+                        mean=float(np.mean(vals)), std=float(np.std(vals, ddof=1)) if vals.size > 1 else np.nan,
+                        min=float(vals.min()), max=float(vals.max()), median_odr_err=float(np.median(errs)),
+                        n_columns=int(vals.size))
+    return out
+
+
+# --- Horizontal phase lag and lambda_h, averaged edges (Figure 6b, Table 4) -------------------------------------------
+# Physical constants and analysis parameters (as the original)
+OMEGA = 9.5e-3  # rad/s
+WAVE_PERIOD = 2 * np.pi / OMEGA
+MARS_RADIUS = 3390e3  # meters
+MAX_DISTANCE_KM = 300
+REFERENCE_ALTITUDE_KM = 230
+def shift_with_mask(data, mask, lag_samples):
+    """Shift data and mask arrays by lag_samples."""
+    if abs(lag_samples) >= len(data):
+        return None, None
+    if lag_samples > 0:
+        pad = np.zeros(lag_samples, dtype=data.dtype)
+        pad_mask = np.ones(lag_samples, dtype=bool)
+        return np.concatenate([data[lag_samples:], pad]), np.concatenate([mask[lag_samples:], pad_mask])
+    if lag_samples < 0:
+        pad = np.zeros(-lag_samples, dtype=data.dtype)
+        pad_mask = np.ones(-lag_samples, dtype=bool)
+        return np.concatenate([pad, data[:lag_samples]]), np.concatenate([pad_mask, mask[:lag_samples]])
+    return data.copy(), mask.copy()
+
+
+def horizontal_phase_lags(processor, label, n_azi):
+    """Sections 2 (3-pass phase lag) of the original for one run; returns its result dictionary."""
+    sim = {"label": label, "n_azi": n_azi}
+    # Get parameters
+    time = processor.params.time
+    radial_cells = processor.params.radial_cells
+    wave_start = processor.params.start_step_wave * processor.params.timestep
+    wave_end = processor.params.final_step_wave * processor.params.timestep
+    bg = processor.get_background_profiles()
+    r_idx = np.argmin(np.abs(radial_cells - REFERENCE_ALTITUDE_KM))
+
+    # Get wedge edges
+    osc_cols = processor.compute_osc_cols()
+    jL = int(osc_cols[0])
+    jR = int(osc_cols[-1])
+    center_col = int((jL + jR) / 2)
+
+    # Detect wave period
+    wave_mask = (time >= wave_start) & (time <= wave_end)
+    wave_indices = np.where(wave_mask)[0]
+    density_ts = processor.density_data[wave_indices, r_idx, center_col]
+    perturbation = (density_ts - bg["density"][r_idx]) / bg["density"][r_idx] * 100
+    period, _, _, _ = detect_wave_period(time[wave_mask], perturbation)
+
+    # Compute horizontal resolution
+    azi_edges_rad = np.deg2rad(processor.params.azi_edges)
+    d_phi_km = np.mean(np.diff(azi_edges_rad)) * (MARS_RADIUS + REFERENCE_ALTITUDE_KM * 1000) / 1000.0
+
+    # Generous window
+    generous_start = wave_start + 1 * period
+    generous_end = min(wave_start + 7 * period, wave_end)
+    generous_mask = (time >= generous_start) & (time <= generous_end)
+    generous_times = time[generous_mask]
+    generous_indices = np.where(generous_mask)[0]
+
+    # Extract and average LEFT+RIGHT waveforms
+    num_steps = int(np.ceil(MAX_DISTANCE_KM / d_phi_km))
+    num_azimuth = processor.density_data.shape[2]
+
+    waveforms = []
+    distances = []
+
+    for step in range(num_steps + 1):
+        left_col = jL - step
+        right_col = jR + step
+
+        if left_col >= 0 and right_col < num_azimuth:
+            left_dens = processor.density_data[generous_indices, r_idx, left_col]
+            right_dens = processor.density_data[generous_indices, r_idx, right_col]
+            avg_dens = (left_dens + right_dens) / 2.0
+            pert = (avg_dens - bg["density"][r_idx]) / bg["density"][r_idx] * 100
+            waveforms.append(pert)
+            distances.append(step * d_phi_km)
+
+    waveforms = np.array(waveforms)
+    distances = np.array(distances)
+
+    if np.isnan(waveforms).any():
+        raise ValueError(f"NaNs in waveforms for {sim['label']}")
+
+    # PASS 1: Cross-correlation
+    dt_step = generous_times[1] - generous_times[0]
+    max_lag_samples = int(1.5 * period / dt_step)
+    ref_norm = (waveforms[0] - np.mean(waveforms[0])) / np.std(waveforms[0])
+
+    phase_delays = np.zeros(len(distances))
+    for i in range(1, len(distances)):
+        wf_norm = (waveforms[i] - np.mean(waveforms[i])) / np.std(waveforms[i])
+        xcorr = np.correlate(wf_norm, ref_norm, mode="full")
+        lags = np.arange(-len(ref_norm) + 1, len(ref_norm))
+        center = len(ref_norm) - 1
+        search_slice = slice(max(0, center - max_lag_samples), min(len(xcorr), center + max_lag_samples))
+        peak_idx = search_slice.start + np.argmax(xcorr[search_slice])
+        phase_delays[i] = abs(lags[peak_idx] * dt_step / period)
+        if phase_delays[i] < phase_delays[i - 1]:
+            phase_delays[i] = phase_delays[i - 1]
+
+    # PASS 2: Adaptive windowing
+    extended_end = min(wave_start + 6 * period, time[-1])
+    wave_mask_full = (time >= generous_start) & (time <= extended_end)
+    wave_times_full = time[wave_mask_full]
+    wave_indices_full = np.where(wave_mask_full)[0]
+
+    ref_left = processor.density_data[wave_indices_full, r_idx, jL]
+    ref_right = processor.density_data[wave_indices_full, r_idx, jR]
+    ref_pert_full = ((ref_left + ref_right) / 2.0 - bg["density"][r_idx]) / bg["density"][r_idx] * 100
+
+    zero_crossings = []
+    for i in range(1, len(ref_pert_full)):
+        if ref_pert_full[i - 1] < 0 and ref_pert_full[i] >= 0:
+            frac = -ref_pert_full[i - 1] / (ref_pert_full[i] - ref_pert_full[i - 1])
+            zero_crossings.append(wave_times_full[i - 1] + frac * (wave_times_full[i] - wave_times_full[i - 1]))
+    zero_crossings = np.array(zero_crossings)
+
+    target_cycle = 3 if len(zero_crossings) >= 2 else max(2, len(zero_crossings))
+    cycle_start = zero_crossings[target_cycle - 2] if len(zero_crossings) >= target_cycle - 1 else generous_start
+    cycle_end = zero_crossings[target_cycle] if target_cycle < len(zero_crossings) else cycle_start + 2 * period
+
+    window_starts = cycle_start + phase_delays * period
+    window_ends = cycle_end + phase_delays * period
+    global_start = window_starts.min()
+    global_end = min(window_ends.max(), time[-1])
+
+    global_mask = (time >= global_start) & (time <= global_end)
+    global_times = time[global_mask]
+    global_indices = np.where(global_mask)[0]
+
+    waveforms_masked = []
+    waveforms_mask = []
+
+    for i in range(len(distances)):
+        step = i
+        left_col = jL - step
+        right_col = jR + step
+
+        if left_col >= 0 and right_col < num_azimuth:
+            left_dens = processor.density_data[global_indices, r_idx, left_col]
+            right_dens = processor.density_data[global_indices, r_idx, right_col]
+            avg_dens = (left_dens + right_dens) / 2.0
+            pert = (avg_dens - bg["density"][r_idx]) / bg["density"][r_idx] * 100
+
+            if np.isnan(pert).any():
+                raise ValueError(f"NaNs in masked window for {sim['label']}")
+
+            local_mask = (global_times >= window_starts[i]) & (global_times <= window_ends[i])
+            waveforms_masked.append(pert)
+            waveforms_mask.append(~local_mask)
+
+    waveforms_masked = np.array(waveforms_masked)
+    waveforms_mask = np.array(waveforms_mask)
+
+    # PASS 3: 2-stage RMS optimization
+    dt_periods = (time[1] - time[0]) / period
+    rms_optimal_lags = np.zeros(len(distances))
+
+    for i in range(1, len(distances)):
+        ref_mask = waveforms_mask[0]
+        target_mask = waveforms_mask[i]
+        ref_valid = ~ref_mask
+        target_valid = ~target_mask
+
+        if np.sum(ref_valid) < 10 or np.sum(target_valid) < 10:
+            rms_optimal_lags[i] = phase_delays[i]
+            continue
+
+        ref_data = waveforms_masked[0]
+        target_data = waveforms_masked[i]
+
+        ref_std = np.std(ref_data[ref_valid])
+        target_std = np.std(target_data[target_valid])
+        if ref_std == 0 or target_std == 0:
+            raise ValueError(f"Zero std for {sim['label']}")
+
+        ref_mean = np.mean(ref_data[ref_valid])
+        target_mean = np.mean(target_data[target_valid])
+        ref_n = (ref_data - ref_mean) / ref_std
+        target_n = (target_data - target_mean) / target_std
+
+        # Stage 1: Coarse
+        search_min = max(0, phase_delays[i] - 0.2)
+        search_max = phase_delays[i] + 0.2
+        test_lags = np.linspace(search_min, search_max, 80)
+        rms_vals = np.full_like(test_lags, np.inf, dtype=float)
+
+        for j, shift in enumerate(test_lags):
+            lag_samples = int(round(shift / dt_periods))
+            shifted, shifted_mask = shift_with_mask(target_n, target_mask, lag_samples)
+            if shifted is None:
+                continue
+            both_valid = (~ref_mask) & (~shifted_mask)
+            if np.sum(both_valid) >= 10:
+                rms_vals[j] = np.sqrt(np.mean((ref_n[both_valid] - shifted[both_valid]) ** 2))
+
+        coarse_idx = int(np.argmin(rms_vals))
+        coarse = test_lags[coarse_idx]
+
+        # Stage 2: Fine
+        refine_min = max(search_min, coarse - 0.05)
+        refine_max = min(search_max, coarse + 0.05)
+        refine_lags = np.linspace(refine_min, refine_max, 80)
+        refine_rms = np.full_like(refine_lags, np.inf, dtype=float)
+
+        for j, shift in enumerate(refine_lags):
+            lag_samples = int(round(shift / dt_periods))
+            shifted, shifted_mask = shift_with_mask(target_n, target_mask, lag_samples)
+            if shifted is None:
+                continue
+            both_valid = (~ref_mask) & (~shifted_mask)
+            if np.sum(both_valid) >= 10:
+                refine_rms[j] = np.sqrt(np.mean((ref_n[both_valid] - shifted[both_valid]) ** 2))
+
+        rms_optimal_lags[i] = refine_lags[int(np.argmin(refine_rms))]
+
+    if np.isnan(rms_optimal_lags).any():
+        raise ValueError(f"NaNs in rms_optimal_lags for {sim['label']}")
+
+    return {
+        "label": sim["label"],
+        "n_azi": n_azi,
+        "distances": distances,
+        "phase_lags": rms_optimal_lags,
+        "dt_periods": dt_periods,
+        "d_phi_km": d_phi_km,
+        "period_s": period,
+    }
+
+
+def linear_func(B, x):
+    """Linear model: y = B[0] + B[1]*x"""
+    return B[0] + B[1] * x
+
+
+def fit_wavelength(res):
+    """Section 4 of the original (ODR fit of lag against distance) for one run's result."""
+    n_azi = res["n_azi"]
+    distances = res["distances"]
+    phase_lags = res["phase_lags"]
+    dt_periods = res["dt_periods"]
+    d_phi_km = res["d_phi_km"]
+
+    # Apply mask
+    mask = distances <= MAX_DISTANCE_KM
+    x_data = distances[mask]
+    y_data = phase_lags[mask]
+
+    # Uncertainties
+    x_err = d_phi_km / 2.0
+    y_err = dt_periods
+
+    # ODR fit
+    linear_model = Model(linear_func)
+    data = RealData(x_data, y_data, sx=x_err, sy=y_err)
+    odr = ODR(data, linear_model, beta0=[0.0, 0.001])
+    output = odr.run()
+
+    intercept = output.beta[0]
+    slope = output.beta[1]
+    intercept_err = output.sd_beta[0]
+    slope_err = output.sd_beta[1]
+
+    wavelength = 1.0 / slope
+    wavelength_err = slope_err / (slope**2)
+
+    return {
+        "n_azi": n_azi,
+        "label": res["label"],
+        "slope": slope,
+        "slope_err": slope_err,
+        "intercept": intercept,
+        "intercept_err": intercept_err,
+        "wavelength_km": wavelength,
+        "wavelength_err_km": wavelength_err,
+        "n_points": int(mask.sum()),
+    }
+
+
+# --- S6 horizontal wavelength against the largest fitted distance (Section 3.4, SI Figure S4) -------------------------
+# ============================================================================
+# Helper functions (adapted from vertical analysis)
+# ============================================================================
+def get_phase_lag_xcorr(wf_ref, wf_target, time_seconds, period):
+    """Compute phase lag using cross-correlation. Returns lag in wave periods."""
+    wf_ref_norm = (wf_ref - np.mean(wf_ref)) / np.std(wf_ref)
+    wf_target_norm = (wf_target - np.mean(wf_target)) / np.std(wf_target)
+
+    xcorr = np.correlate(wf_target_norm, wf_ref_norm, mode="full")
+    lags = np.arange(-len(wf_ref) + 1, len(wf_ref))
+
+    dt_step = time_seconds[1] - time_seconds[0]
+    max_lag_samples = int(1.5 * period / dt_step)
+    center = len(wf_ref) - 1
+    search_start = max(0, center - max_lag_samples)
+    search_end = min(len(xcorr), center + max_lag_samples)
+
+    peak_idx = search_start + np.argmax(xcorr[search_start:search_end])
+    lag_samples = lags[peak_idx]
+    lag_seconds = lag_samples * dt_step
+    lag_periods = lag_seconds / period
+
+    return lag_periods, lag_seconds
+
+def find_positive_zero_crossings(signal, times):
+    """Find times where signal crosses zero going from negative to positive."""
+    crossings = []
+    for i in range(1, len(signal)):
+        if signal[i - 1] < 0 and signal[i] >= 0:
+            frac = -signal[i - 1] / (signal[i] - signal[i - 1])
+            t_cross = times[i - 1] + frac * (times[i] - times[i - 1])
+            crossings.append(t_cross)
+    return np.array(crossings)
+
+def compute_rms_for_shift_masked(shift_periods, wf_ref, wf_target, time_periods):
+    """Compute RMS error between reference and phase-shifted target."""
+    dt_step = time_periods[1] - time_periods[0]
+    lag_samples = int(round(shift_periods / dt_step))
+
+    ref_valid = ~np.isnan(wf_ref)
+    target_valid = ~np.isnan(wf_target)
+
+    if np.sum(ref_valid) < 10 or np.sum(target_valid) < 10:
+        return np.inf
+
+    wf_ref_norm = np.full_like(wf_ref, np.nan)
+    wf_target_norm = np.full_like(wf_target, np.nan)
+
+    wf_ref_norm[ref_valid] = (wf_ref[ref_valid] - np.mean(wf_ref[ref_valid])) / np.std(wf_ref[ref_valid])
+    wf_target_norm[target_valid] = (wf_target[target_valid] - np.mean(wf_target[target_valid])) / np.std(
+        wf_target[target_valid]
+    )
+
+    if lag_samples > 0:
+        if lag_samples >= len(wf_target_norm):
+            return np.inf
+        wf_shifted = np.concatenate([wf_target_norm[lag_samples:], np.full(lag_samples, np.nan)])
+    elif lag_samples < 0:
+        if -lag_samples >= len(wf_target_norm):
+            return np.inf
+        wf_shifted = np.concatenate([np.full(-lag_samples, np.nan), wf_target_norm[:lag_samples]])
+    else:
+        wf_shifted = wf_target_norm.copy()
+
+    both_valid = (~np.isnan(wf_ref_norm)) & (~np.isnan(wf_shifted))
+    if np.sum(both_valid) < 10:
+        return np.inf
+
+    residual = wf_ref_norm[both_valid] - wf_shifted[both_valid]
+    return np.sqrt(np.mean(residual**2))
+
+def find_optimal_phase_lag_constrained(wf_ref, wf_target, time_periods, initial_lag, search_width=0.2, n_points=100):
+    """Find phase lag that minimizes RMS alignment error, constrained near initial estimate."""
+    search_min = max(0.0, initial_lag - search_width)
+    search_max = initial_lag + search_width
+
+    test_lags = np.linspace(search_min, search_max, n_points)
+    rms_values = np.array([compute_rms_for_shift_masked(lag, wf_ref, wf_target, time_periods) for lag in test_lags])
+
+    min_idx = np.argmin(rms_values)
+    coarse_optimal = test_lags[min_idx]
+
+    refine_bounds = (max(search_min, coarse_optimal - 0.05), min(search_max, coarse_optimal + 0.05))
+
+    result = minimize_scalar(
+        lambda x: compute_rms_for_shift_masked(x, wf_ref, wf_target, time_periods),
+        bounds=refine_bounds,
+        method="bounded",
+    )
+
+    return result.x, result.fun
+
+def odr_linregress(x, y, xerr, yerr):
+    """Perform Orthogonal Distance Regression accounting for both x and y uncertainties.
+
+    Parameters:
+    -----------
+    x : np.ndarray
+        Independent variable (distance)
+    y : np.ndarray
+        Dependent variable (phase lag)
+    xerr : np.ndarray
+        Uncertainties in x (spatial resolution)
+    yerr : np.ndarray
+        Uncertainties in y (temporal resolution)
+
+    Returns:
+    --------
+    slope : float
+        Best-fit slope
+    intercept : float
+        Best-fit intercept
+    slope_err : float
+        Uncertainty in slope
+    reduced_chi2 : float
+        Reduced chi-squared statistic
+    """
+
+    # Define linear model for ODR
+    def linear_func(beta, x):
+        return beta[0] * x + beta[1]
+
+    # Create model and data objects
+    linear_model = Model(linear_func)
+    data = RealData(x, y, sx=xerr, sy=yerr)
+
+    # Initial guess from ordinary least squares
+    initial_slope = np.polyfit(x, y, 1)[0]
+    initial_intercept = np.polyfit(x, y, 1)[1]
+
+    # Run ODR
+    odr = ODR(data, linear_model, beta0=[initial_slope, initial_intercept])
+    output = odr.run()
+
+    slope = output.beta[0]
+    intercept = output.beta[1]
+    slope_err = output.sd_beta[0]  # Standard error from covariance matrix
+
+    # Compute reduced chi-squared using ODR's internal calculation
+    chi2 = output.sum_square
+    dof = len(x) - 2
+    reduced_chi2 = chi2 / dof if dof > 0 else np.nan
+
+    return slope, intercept, slope_err, reduced_chi2
+
+def compute_wavelength_with_uncertainty(distances, lags, temporal_uncertainties, spatial_uncertainties):
+    """Compute horizontal wavelength from phase lag vs distance using ODR.
+
+    Parameters:
+    -----------
+    distances : np.ndarray
+        Horizontal distances from wedge edge (km)
+    lags : np.ndarray
+        Phase lags (wave periods)
+    temporal_uncertainties : np.ndarray
+        Uncertainties in phase lag from time resolution (wave periods)
+    spatial_uncertainties : np.ndarray
+        Uncertainties in distance from azimuthal grid spacing (km)
+
+    Returns:
+    --------
+    wavelength : float
+        Horizontal wavelength (km)
+    wavelength_err : float
+        Uncertainty in wavelength (km)
+    n_points : int
+        Number of points used in fit
+    reduced_chi2 : float
+        Reduced chi-squared statistic
+    """
+    valid = (lags > 0.001) & (temporal_uncertainties > 0) & (spatial_uncertainties > 0)
+    if np.sum(valid) < 3:
+        return np.nan, np.nan, 0, np.nan
+
+    x = distances[valid]
+    y = lags[valid]
+    xerr = spatial_uncertainties[valid]
+    yerr = temporal_uncertainties[valid]
+
+    slope, intercept, slope_err, reduced_chi2 = odr_linregress(x, y, xerr, yerr)
+    wavelength = 1.0 / slope if slope != 0 else np.inf
+    wavelength_err = slope_err / (slope**2) if slope != 0 else np.inf
+    n_points = np.sum(valid)
+
+    return wavelength, wavelength_err, n_points, reduced_chi2
+
+def compute_horizontal_resolution(params, altitude_km):
+    """Compute horizontal resolution (km per azimuthal cell) at given altitude."""
+    azi_edges_deg = params.azi_edges
+    azi_edges_rad = np.deg2rad(azi_edges_deg)
+    dphi_rad = np.diff(azi_edges_rad)
+    mean_dphi = np.mean(dphi_rad)
+
+    # Arc length at altitude
+    r_m = MARS_RADIUS + altitude_km * 1000
+    d_phi_km = mean_dphi * r_m / 1000.0
+
+    return d_phi_km
+
+# ============================================================================
+# Main processing function for horizontal phase lags at one altitude
+# ============================================================================
+def process_horizontal_at_altitude(processor, altitude_km, period, bg, time, wave_start, wave_end, direction="left",
+                                   max_distance_km=MAX_DISTANCE_KM):
+    """
+    Process horizontal phase lags at a specific altitude.
+
+    Parameters:
+    -----------
+    processor : OptimizedDSMCDataProcessor
+        Loaded processor
+    altitude_km : float
+        Altitude for analysis
+    period : float
+        Wave period in seconds
+    bg : dict
+        Background profiles
+    time : np.ndarray
+        Time array
+    wave_start, wave_end : float
+        Wave injection times
+    direction : str
+        "left" or "right" - which edge to use as reference
+
+    Returns:
+    --------
+    dict : Results including distances, phase lags, uncertainties
+    """
+    params = processor.params
+    radial_cells = params.radial_cells
+
+    # Find altitude index
+    r_idx = np.argmin(np.abs(radial_cells - altitude_km))
+    actual_alt = radial_cells[r_idx]
+
+    # Get horizontal resolution at this altitude
+    d_phi_km = compute_horizontal_resolution(params, actual_alt)
+
+    # Get wedge edges
+    osc_cols = processor.compute_osc_cols()
+    jL, jR = int(osc_cols[0]), int(osc_cols[-1])
+    n_azi = processor.density_data.shape[2]
+
+    # Determine number of steps for 400 km
+    num_steps = int(np.ceil(max_distance_km / d_phi_km))
+
+    # Setup based on direction
+    if direction == "left":
+        ref_col = jL
+        # Target columns: jL-1, jL-2, ... (going leftward/outside wedge)
+        target_cols = [jL - step for step in range(1, num_steps + 1) if jL - step >= 0]
+    else:  # right
+        ref_col = jR
+        # Target columns: jR+1, jR+2, ... (going rightward/outside wedge)
+        target_cols = [jR + step for step in range(1, num_steps + 1) if jR + step < n_azi]
+
+    if len(target_cols) == 0:
+        return None
+
+    # ========================================================================
+    # FIRST PASS: XCorr phase delays (generous window)
+    # ========================================================================
+    generous_start = wave_start + 1 * period
+    generous_end = min(wave_start + 7 * period, wave_end)
+    generous_mask = (time >= generous_start) & (time <= generous_end)
+    generous_indices = np.where(generous_mask)[0]
+    generous_times = time[generous_mask]
+
+    # Extract reference waveform
+    ref_density = processor.density_data[generous_indices, r_idx, ref_col]
+    ref_pert = (ref_density - bg["density"][r_idx]) / bg["density"][r_idx] * 100
+
+    # Extract target waveforms and compute initial phase delays
+    waveforms_generous = [ref_pert]
+    distances = [0.0]  # Reference is at distance 0
+    column_indices = [ref_col]
+
+    for i, col_idx in enumerate(target_cols):
+        target_density = processor.density_data[generous_indices, r_idx, col_idx]
+        target_pert = (target_density - bg["density"][r_idx]) / bg["density"][r_idx] * 100
+        waveforms_generous.append(target_pert)
+        distances.append((i + 1) * d_phi_km)
+        column_indices.append(col_idx)
+
+    waveforms_generous = np.array(waveforms_generous)
+    distances = np.array(distances)
+
+    # Compute XCorr phase delays
+    phase_delays = np.zeros(len(distances))
+    for i in range(1, len(distances)):
+        lag_periods, _ = get_phase_lag_xcorr(waveforms_generous[0], waveforms_generous[i], generous_times, period)
+        phase_delays[i] = abs(lag_periods)  # Phase should increase with distance
+
+    # Ensure monotonicity
+    for i in range(1, len(phase_delays)):
+        if phase_delays[i] < phase_delays[i - 1]:
+            phase_delays[i] = phase_delays[i - 1]
+
+    # ========================================================================
+    # SECOND PASS: Distance-dependent windows (similar to altitude-dependent)
+    # ========================================================================
+    extended_end = min(wave_start + 6 * period, time[-1])
+    wave_mask_full = (time >= generous_start) & (time <= extended_end)
+    wave_times_full = time[wave_mask_full]
+    wave_indices_full = np.where(wave_mask_full)[0]
+
+    ref_density_full = processor.density_data[wave_indices_full, r_idx, ref_col]
+    ref_perturbation = (ref_density_full - bg["density"][r_idx]) / bg["density"][r_idx] * 100
+    zero_crossings = find_positive_zero_crossings(ref_perturbation, wave_times_full)
+
+    # Choose cycles 4-5
+    if len(zero_crossings) >= 3:
+        target_cycle = 4
+    else:
+        target_cycle = max(2, len(zero_crossings))
+
+    if len(zero_crossings) < target_cycle - 1:
+        # Not enough cycles, fall back to using generous window
+        cycle_start_time = generous_start
+        cycle_end_time = generous_end
+    else:
+        cycle_start_time = zero_crossings[target_cycle - 2]
+        cycle_end_time = (
+            zero_crossings[target_cycle] if target_cycle < len(zero_crossings) else cycle_start_time + 2 * period
+        )
+
+    # Apply phase delays to define windows
+    window_starts = cycle_start_time + phase_delays * period
+    window_ends = cycle_end_time + phase_delays * period
+
+    global_start = window_starts.min()
+    global_end = min(window_ends.max(), time[-1])
+
+    global_mask = (time >= global_start) & (time <= global_end)
+    global_indices = np.where(global_mask)[0]
+    global_times = time[global_mask]
+    time_in_periods = (global_times - wave_start) / period
+    time_full_periods = (wave_times_full - wave_start) / period
+
+    # Extract masked waveforms
+    waveforms_masked = []
+    for i, col_idx in enumerate(column_indices):
+        density_ts = processor.density_data[global_indices, r_idx, col_idx]
+        pert = (density_ts - bg["density"][r_idx]) / bg["density"][r_idx] * 100
+        local_mask = (global_times >= window_starts[i]) & (global_times <= window_ends[i])
+        pert_masked = np.where(local_mask, pert, np.nan)
+        waveforms_masked.append(pert_masked)
+    waveforms_masked = np.array(waveforms_masked)
+
+    # Extract full-window waveforms (context for visualization)
+    waveforms_full = []
+    for col_idx in column_indices:
+        density_ts_full = processor.density_data[wave_indices_full, r_idx, col_idx]
+        pert_full = (density_ts_full - bg["density"][r_idx]) / bg["density"][r_idx] * 100
+        waveforms_full.append(pert_full)
+    waveforms_full = np.array(waveforms_full)
+
+    # ========================================================================
+    # THIRD PASS: Constrained RMS optimization
+    # ========================================================================
+    rms_optimal_lags = np.zeros(len(distances))
+    rms_optimal_errors = np.zeros(len(distances))
+
+    for i in range(len(distances)):
+        if i == 0:
+            rms_optimal_lags[i] = 0.0
+            rms_optimal_errors[i] = 0.0
+        else:
+            opt_lag, min_rms = find_optimal_phase_lag_constrained(
+                waveforms_masked[0], waveforms_masked[i], time_in_periods, initial_lag=phase_delays[i]
+            )
+            rms_optimal_lags[i] = opt_lag
+            rms_optimal_errors[i] = min_rms
+
+    # Compute uncertainties (temporal resolution)
+    dt = time[1] - time[0]
+    dt_periods = dt / period
+    uncertainties = np.full(len(distances), dt_periods)
+    uncertainties[0] = 0.0
+
+    return {
+        "altitude_km": actual_alt,
+        "direction": direction,
+        "distances_km": distances,
+        "phase_lags": rms_optimal_lags,
+        "uncertainties": uncertainties,
+        "d_phi_km": d_phi_km,
+        "column_indices": column_indices,
+        "waveforms_masked": waveforms_masked,
+        "waveforms_full": waveforms_full,
+        "time_in_periods": time_in_periods,
+        "time_full_periods": time_full_periods,
+        "wave_start": wave_start,
+    }
+
+
+# Retrievable phase-lag ceiling from the synthetic validation (wave periods).
+CEILING_PERIODS = 0.68
+
+# Below 300 km sweep finely; above 300 km step coarser. Actual list is trimmed
+# to what the domain allows after we know the wedge edges and d_phi.
+CANDIDATE_BASELINES = [100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 700, 800]
+
+# Restrict the figure to the interpretable window (<= 800 km). The domain-edge
+# probe (B ~ 9400 km) is a deliberately-broken sanity anchor -- it stays in the
+# printed table but would blow the y-axis out to ~25000 km if plotted.
+PLOT_CAP = 800
+
+# Paul Tol high-contrast palette (colorblind-safe).
+TOL_BLUE = "#004488"
+
+# Journal-style rcParams (white background, small sans-serif, outward ticks);
+# applied via rc_context so the seaborn theme set on chp import never leaks in.
+JOURNAL_RC = {
+    "figure.facecolor": "white",
+    "savefig.facecolor": "white",
+    "axes.facecolor": "white",
+    "axes.edgecolor": "0.15",
+    "axes.linewidth": 0.8,
+    "axes.grid": False,
+    "font.family": "sans-serif",
+    "font.size": 8.5,
+    "axes.labelsize": 9.5,
+    "legend.fontsize": 7.5,
+    "legend.frameon": False,
+    "xtick.labelsize": 8.5,
+    "ytick.labelsize": 8.5,
+    "xtick.direction": "out",
+    "ytick.direction": "out",
+    "xtick.major.size": 3.0,
+    "ytick.major.size": 3.0,
+    "xtick.major.width": 0.8,
+    "ytick.major.width": 0.8,
+    "xtick.top": False,
+    "ytick.right": False,
+}
+
+def run_retrieval_at_max(processor, period, bg, time, wave_start, wave_end, d_phi_km, max_km):
+    """Phase lags out to max_km from both source edges, combined; returns (distances, lags, temporal_unc, spatial_unc)."""
+    rl = process_horizontal_at_altitude(processor, REFERENCE_ALTITUDE_KM, period, bg, time, wave_start, wave_end,
+                                        direction="left", max_distance_km=max_km)
+    rr = process_horizontal_at_altitude(processor, REFERENCE_ALTITUDE_KM, period, bg, time, wave_start, wave_end,
+                                        direction="right", max_distance_km=max_km)
+
+    # Combine left + right exactly as production main() does.
+    d = np.concatenate([rl["distances_km"], rr["distances_km"][1:]])
+    l = np.concatenate([rl["phase_lags"], rr["phase_lags"][1:]])
+    u = np.concatenate([rl["uncertainties"], rr["uncertainties"][1:]])
+    s = np.full(len(d), d_phi_km)
+    s[0] = 0.0
+    return d, l, u, s
+
+def fit_all(d, l, u, s):
+    """Fit lambda_h over ALL supplied points; also return slope/intercept/max_lag."""
+    lam, lam_err, n_pts, chi2 = compute_wavelength_with_uncertainty(d, l, u, s)
+    valid = (l > 0.001) & (u > 0) & (s > 0)
+    slope = intercept = max_lag = max_dist = np.nan
+    if np.sum(valid) >= 3:
+        slope, intercept, _, _ = odr_linregress(d[valid], l[valid], s[valid], u[valid])
+        max_lag = l[valid].max()
+        max_dist = d[valid].max()
+    return lam, lam_err, int(n_pts), chi2, slope, intercept, max_lag, max_dist
+
+def fit_over_cutoff(d, l, u, s, cutoff_km):
+    """Fit lambda_h over points with distance <= cutoff_km (fit-window-only)."""
+    mask = d <= cutoff_km
+    return fit_all(d[mask], l[mask], u[mask], s[mask])
+
+def split_left_right(d, l):
+    """Split the combined production arrays back into (left, right) series.
+
+    run_retrieval_at_max() concatenates [left, right[1:]], so the single index
+    where distance decreases marks the left/right boundary.
+    """
+    step = np.where(np.diff(d) < 0)[0]
+    k = int(step[0]) + 1 if step.size else len(d)
+    return (d[:k], l[:k]), (d[k:], l[k:])
+
+def plot_lag_points(ax, big_d, big_l, cutoff_km=300.0):
+    """Panel (a) data points: marker shape = wedge side, fill = used/excluded."""
+    (dL, lL), (dR, lR) = split_left_right(big_d, big_l)
+    for dd, ll, mk, ms, side in ((dL, lL, "o", 3.5, "left"), (dR, lR, "^", 4.0, "right")):
+        u = dd <= cutoff_km
+        ax.plot(dd[u], ll[u], mk, ms=ms, color="0.15", ls="none", zorder=5,
+                label=f"{side} of wedge")
+        ax.plot(dd[~u], ll[~u], mk, ms=ms, mfc="white", mec="0.6", ls="none",
+                zorder=4)
+    # Proxy entry so the open (excluded) style is explained once for both shapes.
+    ax.plot([], [], "o", ms=3.5, mfc="white", mec="0.6", ls="none",
+            label=rf"open: excluded ($x > {cutoff_km:.0f}$ km)")
+
+def make_figure_minimal(res, png_path, pdf_path):
+    """Second, reduced version: only the essential content, direct labels.
+
+    (a) Phase lags + the single adopted ODR fit (no deep-fit overlay).
+    (b) Retrieved lambda_h vs baseline B, coupled sweep only (the re-fit-only
+        sweep is indistinguishable -- stated in the caption, not plotted).
+    Legends are limited to the two point styles in (a); everything else is
+    labeled in place.
+    """
+    B = np.asarray(res["baselines"], dtype=float)
+    keep = B <= PLOT_CAP
+    B = B[keep]
+    lam_c = np.asarray(res["coupled_lam"], dtype=float)[keep]
+    err_c = np.asarray(res["coupled_err"], dtype=float)[keep]
+    maxlag_c = np.asarray(res["coupled_maxlag"], dtype=float)[keep]
+    slope_c = np.asarray(res["coupled_slope"], dtype=float)[keep]
+    icpt_c = np.asarray(res["coupled_intercept"], dtype=float)[keep]
+    big_d = np.asarray(res["big_d"], dtype=float)
+    big_l = np.asarray(res["big_l"], dtype=float)
+
+    i300 = int(np.argmin(np.abs(B - 300.0)))
+    lam300, err300 = lam_c[i300], err_c[i300]
+    crossed = B[np.isfinite(maxlag_c) & (maxlag_c >= CEILING_PERIODS)]
+    ceil_cross = float(crossed.min()) if crossed.size else None
+
+    mm = 1.0 / 25.4
+    with plt.rc_context(JOURNAL_RC):
+        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(180 * mm, 80 * mm))
+        for ax in (ax1, ax2):
+            ax.spines["top"].set_visible(False)
+            ax.spines["right"].set_visible(False)
+
+        # ----- (a) phase lags + adopted fit only -----
+        plot_lag_points(ax1, big_d, big_l)
+
+        xl = np.linspace(0.0, 300.0, 50)
+        yfit = slope_c[i300] * xl + icpt_c[i300]
+        ax1.plot(xl, yfit, color=TOL_BLUE, lw=1.5, zorder=6)
+        ax1.text(315.0, yfit[-1] - 0.06,
+                 rf"$\lambda_h = {lam300:.0f} \pm {err300:.0f}$ km",
+                 color=TOL_BLUE, fontsize=8, ha="left", va="center")
+
+        ax1.axhline(CEILING_PERIODS, color="0.4", lw=0.9, ls=":", zorder=3)
+        ax1.text(0.985, CEILING_PERIODS + 0.02,
+                 rf"retrieval ceiling ($\tau = {CEILING_PERIODS}\,P$)",
+                 transform=ax1.get_yaxis_transform(), ha="right", va="bottom",
+                 fontsize=7, color="0.4")
+
+        ax1.set_xlabel("Distance from source edge, $x$ (km)")
+        ax1.set_ylabel(r"Phase lag, $\tau$ (wave periods)")
+        ax1.legend(loc="upper left", handlelength=1.2, borderaxespad=0.4)
+        ax1.text(-0.16, 1.0, "(a)", transform=ax1.transAxes, fontsize=10,
+                 fontweight="bold", va="bottom")
+
+        # ----- (b) coupled sweep only, direct annotations -----
+        if ceil_cross is not None:
+            span_hi = B.max() * 1.04
+            ax2.axvspan(ceil_cross, span_hi, color="0.93", zorder=0)
+            ax2.text((ceil_cross + span_hi) / 2.0, 0.97,
+                     "beyond lag ceiling\n" + r"($\tau_\mathrm{max} > %.2f\,P$)" % CEILING_PERIODS,
+                     transform=ax2.get_xaxis_transform(), ha="center", va="top",
+                     fontsize=7, color="0.35")
+
+        ax2.axhspan(lam300 - err300, lam300 + err300, color=TOL_BLUE, alpha=0.12,
+                    zorder=1)
+        ax2.axhline(lam300, color=TOL_BLUE, lw=0.8, alpha=0.7, zorder=1)
+
+        ax2.errorbar(B, lam_c, yerr=err_c, fmt="o-", color="0.1", ms=4, lw=1.1,
+                     elinewidth=0.9, capsize=2, zorder=4)
+        ax2.plot([300.0], [lam300], "o", ms=9, mfc="none", mec=TOL_BLUE, mew=1.2,
+                 zorder=5)
+        ax2.annotate(rf"adopted: $\lambda_h = {lam300:.0f} \pm {err300:.0f}$ km",
+                     xy=(300.0, lam300 + err300), xytext=(330.0, lam300 + 55.0),
+                     fontsize=8, color=TOL_BLUE, ha="left", va="center",
+                     arrowprops=dict(arrowstyle="-", color=TOL_BLUE, lw=0.7,
+                                     shrinkA=2, shrinkB=2))
+
+        ax2.set_xlabel(r"Maximum fitted distance, $x_{\max}$ (km)")
+        ax2.set_ylabel(r"Retrieved $\lambda_h$ (km)")
+        ax2.text(-0.16, 1.0, "(b)", transform=ax2.transAxes, fontsize=10,
+                 fontweight="bold", va="bottom")
+
+        fig.tight_layout(w_pad=2.0)
+        fig.savefig(png_path, dpi=400, bbox_inches="tight")
+        fig.savefig(pdf_path, bbox_inches="tight")
+        plt.close(fig)
+
+    print(f"Saved {png_path} and {pdf_path}")
