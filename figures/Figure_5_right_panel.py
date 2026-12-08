@@ -1,490 +1,133 @@
-#!/usr/bin/env python3
 """
-Multi-Simulation Averaged Phase Lag Analysis
+Figure 5 right panel: vertical phase lag of the density perturbation against altitude, S0 (P26) and S1-S6,
+and the vertical wavelengths lambda_z quoted in Section 3.3.
 
-Compares horizontal phase lag measurements across multiple azimuthal resolutions
-using averaged LEFT+RIGHT waveforms. Implements the 3-pass analysis with 2-stage
-RMS optimization for each simulation.
+    python figures/Figure_5_right_panel.py [--background mad_column0|azimean_preforcing] [--recompute]
+
+Per run (P26: its only column; S1-S6: the centre of the forced columns, plus a scan of columns across the
+central half of the source for the quoted lambda_z): three-pass phase lags of each altitude behind 150 km and
+lambda_z = 1 / slope of an orthogonal-distance fit of lag against altitude, over the full range and below and
+above 280 km (helper_funcs.run_phase_lags). The default background is azimuthal column 0 over the minimum-MAD
+window, as in the published panel; with azimean_preforcing the lags move by <= 0.008 periods and lambda_z by
+<= 1.8 km. Writes
+    outputs/analysis/vertical_phase_lag_<run>_<background>.nc
+    outputs/tables/table_vertical_phase_lag_lambda_z_{columns,summary}_<background>.csv
+    outputs/figures/figure5c_vertical_phase_lag_<background>.png
 """
 
-import numpy as np
+import argparse
+
 import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
 import seaborn as sns
-from scipy.odr import ODR, Model, RealData
-from pathlib import Path
-import os
+import xarray as xr
 
-from optimized_loader_zenodo import OptimizedDSMCDataProcessor
-from helper_funcs_zenodo import detect_wave_period
+from helper_funcs import (ALT_MAX_KM, ALT_MIN_KM, COLUMN_FRACTIONS, N_PHI, PERIOD_ALT_KM, SEGMENTS, SPLIT_ALT_KM,
+                          column_summary, load_run, output_dir, run_phase_lags)
+
+RUNS = ("P26", "S1", "S2", "S3", "S4", "S5", "S6")
+LABELS = {"P26": "S0 (P26)"}
+EXOBASE_ALT_KM = 230.0
+COLOR_EXOBASE = "#555555"
+
+
+def to_dataset(name, res):
+    c, cols = res["centre"], res["columns"]
+    ds = xr.Dataset(coords={"altitude": ("altitude", c["altitudes"], {"units": "km", "long_name": "Cell-centre altitude"}),
+                            "column": ("column", np.array([r["column"] for r in cols]),
+                                       {"long_name": "Azimuth column index (0-based)"})})
+    ds["cell_width_km"] = ("altitude", c["cell_width_km"], {"units": "km", "long_name": "Radial cell width (altitude error in the ODR fit)"})
+    ds["phase_lag"] = ("altitude", c["phase_lag"], {"units": "wave periods", "long_name": "RMS-aligned phase lag behind the lowest altitude, centre column"})
+    ds["phase_lag_unc"] = ("altitude", c["phase_lag_unc"], {"units": "wave periods", "long_name": "Lag error: output cadence / period (0 at the reference)"})
+    ds["phase_lag_xcorr"] = ("altitude", c["phase_lag_xcorr"], {"units": "wave periods", "long_name": "First-pass cross-correlation lag (made non-decreasing), centre column"})
+    ds["rms_residual"] = ("altitude", c["rms_residual"], {"units": "1", "long_name": "RMS difference of the standardised waveforms at the optimal lag"})
+    ds["phase_lag_columns"] = (("column", "altitude"), np.array([r["phase_lag"] for r in cols]),
+                               {"units": "wave periods", "long_name": "RMS-aligned phase lag, every scanned column"})
+    ds["offset_cells"] = ("column", np.array(res["offsets_cells"]), {"long_name": "Column offset from the wedge centre"})
+    ds["offset_km_230"] = ("column", np.array(res["offsets_km"]), {"units": "km", "long_name": "Column offset as arc length at 230 km"})
+    ds["period_s"] = ("column", np.array([r["period"] for r in cols]), {"units": "s", "long_name": "Detected wave period (FFT at 230 km)"})
+    for seg in SEGMENTS:
+        lam = np.array([r["wavelengths"][seg] for r in cols], dtype=float)
+        ds[f"lambda_{seg}_km"] = ("column", lam[:, 0], {"units": "km", "long_name": f"Vertical wavelength, {seg} segment (1 / ODR slope)"})
+        ds[f"lambda_{seg}_err_km"] = ("column", lam[:, 1], {"units": "km", "long_name": "ODR standard error"})
+        ds[f"n_{seg}"] = ("column", lam[:, 2].astype(int), {"long_name": "Points in the fit (lags > 0.001)"})
+        ds[f"chi2_red_{seg}"] = ("column", lam[:, 3], {"long_name": "Reduced chi^2 of the ODR fit"})
+    ds.attrs.update({
+        "title": f"{name}: vertical phase lag vs altitude and lambda_z (Figure 5c)",
+        "run_alias": name, "label": LABELS.get(name, name), "n_azi": N_PHI[name], "background": res["background"],
+        "background_window": f"outputs {res['background_window']['start']}-{res['background_window']['end']}",
+        "centre_column": int(res["centre_column"]),
+        "forced_columns": f"{int(res['forced_columns'][0])}-{int(res['forced_columns'][-1])}",
+        "wave_start_s": c["wave_start"], "period_s_centre": c["period"],
+        "window_start_s": c["window_start_s"], "window_end_s": c["window_end_s"],
+        "alt_min_km": ALT_MIN_KM, "alt_max_km": ALT_MAX_KM, "period_alt_km": PERIOD_ALT_KM, "split_alt_km": SPLIT_ALT_KM,
+        "column_fractions": " ".join(f"{f:g}" for f in COLUMN_FRACTIONS),
+    })
+    return ds
+
+
+def lambda_z_tables(datasets, background):
+    rows = []
+    for ds in datasets:
+        for j in range(ds.sizes["column"]):
+            row = dict(run=ds.attrs["run_alias"], label=ds.attrs["label"], n_azi=ds.attrs["n_azi"],
+                       column=int(ds.column[j]), offset_cells=int(ds.offset_cells[j]),
+                       offset_km_230=float(ds.offset_km_230[j]), is_centre_column=bool(ds.offset_cells[j] == 0))
+            for seg in SEGMENTS:
+                row[f"lambda_{seg}_km"] = float(ds[f"lambda_{seg}_km"][j])
+                row[f"lambda_{seg}_err_km"] = float(ds[f"lambda_{seg}_err_km"][j])
+                row[f"n_{seg}"] = int(ds[f"n_{seg}"][j])
+            rows.append(row)
+    cols = pd.DataFrame(rows)
+    summary = []
+    for run, sub in cols.groupby("run", sort=False):
+        lam = {k: sub[k].to_numpy() for k in sub.columns if k.startswith("lambda_")}
+        for seg, s in column_summary(lam, sub["is_centre_column"].to_numpy()).items():
+            summary.append(dict(run=run, label=sub["label"].iloc[0], segment=seg, **s))
+    for kind, df in (("columns", cols), ("summary", pd.DataFrame(summary))):
+        path = output_dir("tables") / f"table_vertical_phase_lag_lambda_z_{kind}_{background}.csv"
+        df.to_csv(path, index=False)
+        print(f"Saved {path}")
+
+
+ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+ap.add_argument("--background", default="mad_column0", choices=("mad_column0", "azimean_preforcing"))
+ap.add_argument("--recompute", action="store_true", help="recompute the phase lags even if cached")
+args = ap.parse_args()
+
+datasets = {}
+for name in RUNS:
+    path = output_dir("analysis") / f"vertical_phase_lag_{name}_{args.background}.nc"
+    if args.recompute or not path.exists():
+        ds = to_dataset(name, run_phase_lags(load_run(name), N_PHI[name], args.background))
+        ds.to_netcdf(path, engine="netcdf4")
+        print(f"{name}: centre column {ds.attrs['centre_column']}, lambda_full {float(ds['lambda_full_km'].mean()):.1f} km -> {path}")
+    with xr.open_dataset(path) as ds:
+        datasets[name] = ds.load()
+lambda_z_tables(datasets.values(), args.background)
 
 sns.set_theme(context="paper", font_scale=2.0, style="whitegrid")
-
-# Output directory
-FIG_OUTPUT_DIR = Path("horizontal_phase_lag_figures")
-FIG_OUTPUT_DIR.mkdir(exist_ok=True)
-
-# Physical constants
-OMEGA = 9.5e-3  # rad/s
-WAVE_PERIOD = 2 * np.pi / OMEGA
-MARS_RADIUS = 3390e3  # meters
-
-# Analysis parameters
-MAX_DISTANCE_KM = 300
-REFERENCE_ALTITUDE_KM = 230
-SKIP_128_AZI = True
-
-print("=" * 80)
-print("MULTI-SIMULATION AVERAGED PHASE LAG ANALYSIS")
-print("=" * 80)
-print(f"Wave period: {WAVE_PERIOD:.1f} s")
-print(f"Analysis altitude: {REFERENCE_ALTITUDE_KM} km")
-print(f"Max horizontal distance: {MAX_DISTANCE_KM} km")
-print()
-
-# ============================================================================
-# 1. SIMULATION LIST AND LOADING
-# ============================================================================
-print("[1/4] Loading simulations...")
-
-SIMS_2D = [
-    {"path": "S2_256_azi", "label": "256 azi", "n_azi": 256},
-    {"path": "S2_384_azi", "label": "384 azi", "n_azi": 384},
-    {"path": "S2_512_azi", "label": "512 azi", "n_azi": 512},
-    {"path": "S2_640_azi", "label": "640 azi", "n_azi": 640},
-    {"path": "S2_1024_azi", "label": "1024 azi", "n_azi": 1024},
-]
-
-# Load all simulations
-loaded_sims = []
-for sim in SIMS_2D:
-    if SKIP_128_AZI and sim["n_azi"] == 128:
-        continue
-
-    sim_path = sim["path"]
-    if not os.path.exists(sim_path):
-        raise FileNotFoundError(f"Simulation path not found: {sim_path}")
-
-
-    print(f"  Loading {sim['label']}...")
-    processor = OptimizedDSMCDataProcessor(sim_path)
-    processor.load_parameters()
-    processor.load_data()
-
-    loaded_sims.append({"sim": sim, "processor": processor})
-
-print(f"\n  ✓ Loaded {len(loaded_sims)} simulations")
-print()
-
-
-# ============================================================================
-# 2. ANALYSIS LOOP: PROCESS EACH SIMULATION
-# ============================================================================
-print("[2/4] Running 3-pass phase lag analysis for each simulation...")
-print()
-
-results = []
-
-
-def shift_with_mask(data, mask, lag_samples):
-    """Shift data and mask arrays by lag_samples."""
-    if abs(lag_samples) >= len(data):
-        return None, None
-    if lag_samples > 0:
-        pad = np.zeros(lag_samples, dtype=data.dtype)
-        pad_mask = np.ones(lag_samples, dtype=bool)
-        return np.concatenate([data[lag_samples:], pad]), np.concatenate([mask[lag_samples:], pad_mask])
-    if lag_samples < 0:
-        pad = np.zeros(-lag_samples, dtype=data.dtype)
-        pad_mask = np.ones(-lag_samples, dtype=bool)
-        return np.concatenate([pad, data[:lag_samples]]), np.concatenate([pad_mask, mask[:lag_samples]])
-    return data.copy(), mask.copy()
-
-
-for entry in loaded_sims:
-    sim = entry["sim"]
-    processor = entry["processor"]
-    n_azi = sim["n_azi"]
-
-    print(f"  [{sim['label']}] Starting analysis...")
-
-    # Get parameters
-    time = processor.params.time
-    radial_cells = processor.params.radial_cells
-    wave_start = processor.params.start_step_wave * processor.params.timestep
-    wave_end = processor.params.final_step_wave * processor.params.timestep
-    bg = processor.get_background_profiles()
-    r_idx = np.argmin(np.abs(radial_cells - REFERENCE_ALTITUDE_KM))
-
-    # Get wedge edges
-    osc_cols = processor.compute_osc_cols()
-    jL = int(osc_cols[0])
-    jR = int(osc_cols[-1])
-    center_col = int((jL + jR) / 2)
-
-    # Detect wave period
-    wave_mask = (time >= wave_start) & (time <= wave_end)
-    wave_indices = np.where(wave_mask)[0]
-    density_ts = processor.density_data[wave_indices, r_idx, center_col]
-    perturbation = (density_ts - bg["density"][r_idx]) / bg["density"][r_idx] * 100
-    period, _, _, _ = detect_wave_period(time[wave_mask], perturbation)
-
-    # Compute horizontal resolution
-    azi_edges_rad = np.deg2rad(processor.params.azi_edges)
-    d_phi_km = np.mean(np.diff(azi_edges_rad)) * (MARS_RADIUS + REFERENCE_ALTITUDE_KM * 1000) / 1000.0
-
-    # Generous window
-    generous_start = wave_start + 1 * period
-    generous_end = min(wave_start + 7 * period, wave_end)
-    generous_mask = (time >= generous_start) & (time <= generous_end)
-    generous_times = time[generous_mask]
-    generous_indices = np.where(generous_mask)[0]
-
-    # Extract and average LEFT+RIGHT waveforms
-    num_steps = int(np.ceil(MAX_DISTANCE_KM / d_phi_km))
-    num_azimuth = processor.density_data.shape[2]
-
-    waveforms = []
-    distances = []
-
-    for step in range(num_steps + 1):
-        left_col = jL - step
-        right_col = jR + step
-
-        if left_col >= 0 and right_col < num_azimuth:
-            left_dens = processor.density_data[generous_indices, r_idx, left_col]
-            right_dens = processor.density_data[generous_indices, r_idx, right_col]
-            avg_dens = (left_dens + right_dens) / 2.0
-            pert = (avg_dens - bg["density"][r_idx]) / bg["density"][r_idx] * 100
-            waveforms.append(pert)
-            distances.append(step * d_phi_km)
-
-    waveforms = np.array(waveforms)
-    distances = np.array(distances)
-
-    if np.isnan(waveforms).any():
-        raise ValueError(f"NaNs in waveforms for {sim['label']}")
-
-    # PASS 1: Cross-correlation
-    dt_step = generous_times[1] - generous_times[0]
-    max_lag_samples = int(1.5 * period / dt_step)
-    ref_norm = (waveforms[0] - np.mean(waveforms[0])) / np.std(waveforms[0])
-
-    phase_delays = np.zeros(len(distances))
-    for i in range(1, len(distances)):
-        wf_norm = (waveforms[i] - np.mean(waveforms[i])) / np.std(waveforms[i])
-        xcorr = np.correlate(wf_norm, ref_norm, mode="full")
-        lags = np.arange(-len(ref_norm) + 1, len(ref_norm))
-        center = len(ref_norm) - 1
-        search_slice = slice(max(0, center - max_lag_samples), min(len(xcorr), center + max_lag_samples))
-        peak_idx = search_slice.start + np.argmax(xcorr[search_slice])
-        phase_delays[i] = abs(lags[peak_idx] * dt_step / period)
-        if phase_delays[i] < phase_delays[i - 1]:
-            phase_delays[i] = phase_delays[i - 1]
-
-    # PASS 2: Adaptive windowing
-    extended_end = min(wave_start + 6 * period, time[-1])
-    wave_mask_full = (time >= generous_start) & (time <= extended_end)
-    wave_times_full = time[wave_mask_full]
-    wave_indices_full = np.where(wave_mask_full)[0]
-
-    ref_left = processor.density_data[wave_indices_full, r_idx, jL]
-    ref_right = processor.density_data[wave_indices_full, r_idx, jR]
-    ref_pert_full = ((ref_left + ref_right) / 2.0 - bg["density"][r_idx]) / bg["density"][r_idx] * 100
-
-    zero_crossings = []
-    for i in range(1, len(ref_pert_full)):
-        if ref_pert_full[i - 1] < 0 and ref_pert_full[i] >= 0:
-            frac = -ref_pert_full[i - 1] / (ref_pert_full[i] - ref_pert_full[i - 1])
-            zero_crossings.append(wave_times_full[i - 1] + frac * (wave_times_full[i] - wave_times_full[i - 1]))
-    zero_crossings = np.array(zero_crossings)
-
-    target_cycle = 3 if len(zero_crossings) >= 2 else max(2, len(zero_crossings))
-    cycle_start = zero_crossings[target_cycle - 2] if len(zero_crossings) >= target_cycle - 1 else generous_start
-    cycle_end = zero_crossings[target_cycle] if target_cycle < len(zero_crossings) else cycle_start + 2 * period
-
-    window_starts = cycle_start + phase_delays * period
-    window_ends = cycle_end + phase_delays * period
-    global_start = window_starts.min()
-    global_end = min(window_ends.max(), time[-1])
-
-    global_mask = (time >= global_start) & (time <= global_end)
-    global_times = time[global_mask]
-    global_indices = np.where(global_mask)[0]
-
-    waveforms_masked = []
-    waveforms_mask = []
-
-    for i in range(len(distances)):
-        step = i
-        left_col = jL - step
-        right_col = jR + step
-
-        if left_col >= 0 and right_col < num_azimuth:
-            left_dens = processor.density_data[global_indices, r_idx, left_col]
-            right_dens = processor.density_data[global_indices, r_idx, right_col]
-            avg_dens = (left_dens + right_dens) / 2.0
-            pert = (avg_dens - bg["density"][r_idx]) / bg["density"][r_idx] * 100
-
-            if np.isnan(pert).any():
-                raise ValueError(f"NaNs in masked window for {sim['label']}")
-
-            local_mask = (global_times >= window_starts[i]) & (global_times <= window_ends[i])
-            waveforms_masked.append(pert)
-            waveforms_mask.append(~local_mask)
-
-    waveforms_masked = np.array(waveforms_masked)
-    waveforms_mask = np.array(waveforms_mask)
-
-    # PASS 3: 2-stage RMS optimization
-    dt_periods = (time[1] - time[0]) / period
-    rms_optimal_lags = np.zeros(len(distances))
-
-    for i in range(1, len(distances)):
-        ref_mask = waveforms_mask[0]
-        target_mask = waveforms_mask[i]
-        ref_valid = ~ref_mask
-        target_valid = ~target_mask
-
-        if np.sum(ref_valid) < 10 or np.sum(target_valid) < 10:
-            rms_optimal_lags[i] = phase_delays[i]
-            continue
-
-        ref_data = waveforms_masked[0]
-        target_data = waveforms_masked[i]
-
-        ref_std = np.std(ref_data[ref_valid])
-        target_std = np.std(target_data[target_valid])
-        if ref_std == 0 or target_std == 0:
-            raise ValueError(f"Zero std for {sim['label']}")
-
-        ref_mean = np.mean(ref_data[ref_valid])
-        target_mean = np.mean(target_data[target_valid])
-        ref_n = (ref_data - ref_mean) / ref_std
-        target_n = (target_data - target_mean) / target_std
-
-        # Stage 1: Coarse
-        search_min = max(0, phase_delays[i] - 0.2)
-        search_max = phase_delays[i] + 0.2
-        test_lags = np.linspace(search_min, search_max, 80)
-        rms_vals = np.full_like(test_lags, np.inf, dtype=float)
-
-        for j, shift in enumerate(test_lags):
-            lag_samples = int(round(shift / dt_periods))
-            shifted, shifted_mask = shift_with_mask(target_n, target_mask, lag_samples)
-            if shifted is None:
-                continue
-            both_valid = (~ref_mask) & (~shifted_mask)
-            if np.sum(both_valid) >= 10:
-                rms_vals[j] = np.sqrt(np.mean((ref_n[both_valid] - shifted[both_valid]) ** 2))
-
-        coarse_idx = int(np.argmin(rms_vals))
-        coarse = test_lags[coarse_idx]
-
-        # Stage 2: Fine
-        refine_min = max(search_min, coarse - 0.05)
-        refine_max = min(search_max, coarse + 0.05)
-        refine_lags = np.linspace(refine_min, refine_max, 80)
-        refine_rms = np.full_like(refine_lags, np.inf, dtype=float)
-
-        for j, shift in enumerate(refine_lags):
-            lag_samples = int(round(shift / dt_periods))
-            shifted, shifted_mask = shift_with_mask(target_n, target_mask, lag_samples)
-            if shifted is None:
-                continue
-            both_valid = (~ref_mask) & (~shifted_mask)
-            if np.sum(both_valid) >= 10:
-                refine_rms[j] = np.sqrt(np.mean((ref_n[both_valid] - shifted[both_valid]) ** 2))
-
-        rms_optimal_lags[i] = refine_lags[int(np.argmin(refine_rms))]
-
-    if np.isnan(rms_optimal_lags).any():
-        raise ValueError(f"NaNs in rms_optimal_lags for {sim['label']}")
-
-    # Store results
-    results.append({
-        "label": sim["label"],
-        "n_azi": n_azi,
-        "distances": distances,
-        "phase_lags": rms_optimal_lags,
-        "dt_periods": dt_periods,
-        "d_phi_km": d_phi_km,
-    })
-
-    print(f"    ✓ Phase lag range: 0 - {rms_optimal_lags[-1]:.3f} periods")
-
-print(f"\n  ✓ Completed analysis for {len(results)} simulations")
-print()
-
-
-# ============================================================================
-# 3. PHASE LAG VS DISTANCE COMPARISON PLOT
-# ============================================================================
-print("[3/4] Creating phase lag comparison plot...")
-
-fig, ax = plt.subplots(figsize=(7, 7))
-colors = plt.cm.viridis(np.linspace(0, 0.9, len(results)))
-
-# label the simulations from S2-S6 (map the results)
-label_map = {
-    "256 azi": "S2",
-    "384 azi": "S3",
-    "512 azi": "S4",
-    "640 azi": "S5",
-    "1024 azi": "S6",
-}
-
-for i, res in enumerate(results):
-    distances = res["distances"]
-    lags = res["phase_lags"]
-    dt_periods = res["dt_periods"]
-    d_phi_km = res["d_phi_km"]
-    mask = distances <= MAX_DISTANCE_KM
-
-    ax.errorbar(
-        lags[mask],
-        distances[mask],
-        xerr=dt_periods,
-        yerr=d_phi_km / 2,
-        fmt="o-",
-        lw=2,
-        markersize=5,
-        capsize=3,
-        capthick=1.2,
-        color=colors[i],
-        ecolor=colors[i],
-        alpha=0.8,
-        label=f"{label_map.get(res['label'], res['label'])}",
-    )
-
-ax.set_xlabel("Phase Lag (periods)", fontsize=20)
-ax.set_ylabel("Distance from wedge edge (km)", fontsize=20)
-ax.set_title(
-    f"Averaged Horizontal Phase Lag Comparison at {REFERENCE_ALTITUDE_KM} km altitude\n(LEFT + RIGHT)",
-    fontsize=14,
-    fontweight="bold",
-)
-ax.grid(alpha=0.5)
-ax.set_xlim(0, None)
-ax.set_ylim(0, 330)
-ax.legend(fontsize=11)
-# ax.tick_params(axis="both", labelsize=14)
-ax.tick_params(axis="both", labelsize=18)
-
+fig, ax = plt.subplots(1, 1, figsize=(5, 10))
+colors = plt.cm.viridis(np.linspace(0, 0.9, len(RUNS)))
+ds = datasets["P26"]
+ax.errorbar(ds["phase_lag"], ds["altitude"], xerr=ds["phase_lag_unc"], fmt="o-", color="black", label="S0",
+            markersize=8, linewidth=3, capsize=3, elinewidth=1.5, zorder=20)
+for i, name in enumerate(RUNS[1:], 1):
+    ds = datasets[name]
+    ax.errorbar(ds["phase_lag"], ds["altitude"], xerr=ds["phase_lag_unc"], fmt="s-", color=colors[i],
+                label=name, markersize=6, linewidth=2, capsize=2, elinewidth=1, alpha=0.8, zorder=10 - i)
+ax.axvline(0, color="gray", linestyle="-", linewidth=0.5)
+ax.axhline(EXOBASE_ALT_KM, color=COLOR_EXOBASE, linestyle=":", linewidth=2.2, alpha=0.9, zorder=2)
+ax.text(0.97, EXOBASE_ALT_KM + 4.0, f" Exobase (~{int(EXOBASE_ALT_KM)} km)", transform=ax.get_yaxis_transform(),
+        fontsize=15, color=COLOR_EXOBASE, va="bottom", ha="right")
+ax.set_xlabel("Phase Lag (wave periods)", fontsize=24)
+ax.set_ylabel("Altitude (km)", fontsize=24)
+ax.tick_params(axis="both", labelsize=20)
+ax.legend(fontsize=18, loc="lower right")
+ax.grid(alpha=0.3)
 plt.tight_layout()
-
-output_path = FIG_OUTPUT_DIR / "phase_lag_comparison_all_simulations_averaged.png"
-plt.savefig(output_path, dpi=300, bbox_inches="tight")
-print(f"  ✓ Saved: {output_path}")
-print()
-
-
-# ============================================================================
-# 4. WAVELENGTH ESTIMATION FOR EACH SIMULATION
-# ============================================================================
-print("[4/4] Computing horizontal wavelengths...")
-print()
-
-
-def linear_func(B, x):
-    """Linear model: y = B[0] + B[1]*x"""
-    return B[0] + B[1] * x
-
-
-wavelength_results = []
-
-print("=" * 80)
-print("HORIZONTAL WAVELENGTH ANALYSIS (ODR Linear Regression)")
-print("=" * 80)
-
-for res in results:
-    n_azi = res["n_azi"]
-    distances = res["distances"]
-    phase_lags = res["phase_lags"]
-    dt_periods = res["dt_periods"]
-    d_phi_km = res["d_phi_km"]
-
-    # Apply mask
-    mask = distances <= MAX_DISTANCE_KM
-    x_data = distances[mask]
-    y_data = phase_lags[mask]
-
-    # Uncertainties
-    x_err = d_phi_km / 2.0
-    y_err = dt_periods
-
-    # ODR fit
-    linear_model = Model(linear_func)
-    data = RealData(x_data, y_data, sx=x_err, sy=y_err)
-    odr = ODR(data, linear_model, beta0=[0.0, 0.001])
-    output = odr.run()
-
-    intercept = output.beta[0]
-    slope = output.beta[1]
-    intercept_err = output.sd_beta[0]
-    slope_err = output.sd_beta[1]
-
-    wavelength = 1.0 / slope
-    wavelength_err = slope_err / (slope**2)
-
-    wavelength_results.append({
-        "n_azi": n_azi,
-        "label": res["label"],
-        "slope": slope,
-        "slope_err": slope_err,
-        "intercept": intercept,
-        "intercept_err": intercept_err,
-        "wavelength_km": wavelength,
-        "wavelength_err_km": wavelength_err,
-    })
-
-    print(f"\n{res['label']} (averaged):")
-    print(f"  Slope:       {slope:.6f} ± {slope_err:.6f} periods/km")
-    print(f"  Intercept:   {intercept:.6f} ± {intercept_err:.6f} periods")
-    print(f"  Wavelength:  {wavelength:.2f} ± {wavelength_err:.2f} km/period")
-
-print("\n" + "=" * 80)
-
-
-# ============================================================================
-# 5. WAVELENGTH CONVERGENCE PLOT (OPTIONAL)
-# ============================================================================
-print()
-print("[5/4] Creating wavelength convergence plot...")
-
-fig, ax = plt.subplots(figsize=(10, 6))
-
-n_azi_vals = [r["n_azi"] for r in wavelength_results]
-wavelengths = [r["wavelength_km"] for r in wavelength_results]
-wavelength_errs = [r["wavelength_err_km"] for r in wavelength_results]
-
-ax.errorbar(
-    n_azi_vals,
-    wavelengths,
-    yerr=wavelength_errs,
-    marker="o",
-    markersize=8,
-    capsize=5,
-    capthick=2,
-    linewidth=2,
-    label="Horizontal Wavelength (averaged)",
-)
-
-ax.set_xlabel("Number of Azimuthal Cells", fontsize=14)
-ax.set_ylabel("Horizontal Wavelength (km/period)", fontsize=14)
-ax.set_title(
-    "Horizontal Wavelength vs Azimuthal Resolution\n(Averaged LEFT+RIGHT, ODR Fit)",
-    fontsize=15,
-    fontweight="bold",
-)
-ax.grid(True, which="both", alpha=0.3)
-ax.legend(fontsize=12)
-ax.tick_params(axis="both", labelsize=12)
-
-plt.tight_layout()
-
-output_path_conv = FIG_OUTPUT_DIR / "horizontal_wavelength_convergence_averaged.png"
-plt.savefig(output_path_conv, dpi=300, bbox_inches="tight")
-print(f"  ✓ Saved: {output_path_conv}")
-
-print()
-
+path = output_dir("figures") / f"figure5c_vertical_phase_lag_{args.background}.png"
+fig.savefig(path, dpi=300, bbox_inches="tight", pad_inches=0.15)
+plt.close(fig)
+print(f"Saved {path}")

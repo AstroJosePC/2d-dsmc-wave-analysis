@@ -1,6 +1,9 @@
-#!/usr/bin/env python3
 """
-Complete Averaged Horizontal Waveform Analysis (Figure 5, left panel)
+Figure 6 left panel: S6 density waveforms at ~230 km averaged over the left and right source edges, stacked by
+distance, with the RMS-aligned peaks (red) and the edge reference peak time (blue). Background: azimuthal column 0,
+minimum-MAD window. Writes outputs/figures/figure6a_horizontal_waveforms_S6.png.
+
+Complete Averaged Horizontal Waveform Analysis
 
 This script implements the full 3-pass phase lag analysis for averaged LEFT+RIGHT waveforms
 from the 1024 azimuthal resolution DSMC simulation, including:
@@ -17,14 +20,13 @@ from scipy.optimize import minimize_scalar, curve_fit
 from pathlib import Path
 import os
 
-from optimized_loader_zenodo import OptimizedDSMCDataProcessor
-from helper_funcs_zenodo import detect_wave_period
+from optimized_loader import OptimizedDSMCDataProcessor
+from helper_funcs import detect_wave_period, output_dir, run_path
 
 sns.set_theme(context="paper", font_scale=2.0, style="whitegrid")
 
 # Output directory
-FIG_OUTPUT_DIR = Path("horizontal_phase_lag_figures")
-FIG_OUTPUT_DIR.mkdir(exist_ok=True)
+FIG_OUTPUT_DIR = output_dir("figures")
 
 # Physical constants
 OMEGA = 9.5e-3  # rad/s
@@ -36,9 +38,7 @@ MAX_DISTANCE_KM = 300
 REFERENCE_ALTITUDE_KM = 230
 
 # Simulation path
-SIM_PATH = os.getenv("DSMC_SIM_PATH")
-if SIM_PATH is None:
-    raise ValueError("Please set the DSMC_SIM_PATH environment variable to the simulation (N_azi=1024) directory path.")
+SIM_PATH = str(run_path("S6"))
 
 print("=" * 80)
 print("COMPLETE AVERAGED HORIZONTAL WAVEFORM ANALYSIS")
@@ -447,11 +447,12 @@ ax.tick_params(axis="both", labelsize=18)
 ax.grid(alpha=0.6)
 ax.set_ylim(-3, offsets[-1] + 2)
 ax.set_yticks([])
+# ax.text(0.02, 0.98, "(a)", transform=ax.transAxes, fontsize=20, fontweight="bold", va="top")
 
 plt.tight_layout()
 
-output_path = FIG_OUTPUT_DIR / "horizontal_waveforms_stacked_1024_azi_averaged_complete.png"
-# plt.savefig(output_path, dpi=300, bbox_inches="tight")
+output_path = FIG_OUTPUT_DIR / "figure6a_horizontal_waveforms_S6.png"
+plt.savefig(output_path, dpi=300, bbox_inches="tight")
 print(f"\n  ✓ Saved: {output_path}")
 
 print()
