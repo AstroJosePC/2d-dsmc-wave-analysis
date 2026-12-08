@@ -2,6 +2,11 @@
   "scope": "Candidate source files; this manifest excludes itself to avoid self-reference. Exact Git candidate commit is in the external review receipt.",
   "files": [
     {
+      "path": ".gitattributes",
+      "bytes": 74,
+      "sha256": "fa7c7aea8be37a090521499d9406a3a18f4244952a90d0731c5ae6ea1011e665"
+    },
+    {
       "path": ".gitignore",
       "bytes": 61,
       "sha256": "095500f321e85ffcbf6bb8f0beb9d398047b9b38031ed7020be88046f3f76c5c"
