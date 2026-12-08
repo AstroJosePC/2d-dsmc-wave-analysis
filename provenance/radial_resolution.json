@@ -1,0 +1,79 @@
+{
+  "decision": "Use the raw archived P26 reduction as the primary 1D comparator, with the same declared background/altitude/cycle rule as S6. Retain the original fifth-cycle CSV only as a separately labeled historical benchmark. Retire the untraced22-point hard-coded curve from quantitative primary comparisons.",
+  "requires_new_Jose_analysis_or_simulation": false,
+  "original_published_method": "P26 Section3.2/Figure3 explicitly uses fifth-cycle peak amplitudes, normalized near150km.",
+  "original_CSV_reproduced_exactly_from_raw_P26_fifth_cycle": true,
+  "original_CSV_altitude_max_abs_error_km": 2.2737367544323206e-13,
+  "original_CSV_growth_max_abs_error": 0.0,
+  "original_CSV_points": 20,
+  "hard_coded_curve_points": 22,
+  "hard_coded_curve_historical_source": "Not established. Its unresolved provenance is not a reason to retain it when raw data and the original archived benchmark are available.",
+  "primary_reference": {
+    "slope_km": 0.010285410041107914,
+    "r2": 0.995535930980612,
+    "g_at_target": 2.328559360022409,
+    "c_at_target": 0.8452497759315102
+  },
+  "S6_comparison": [
+    {
+      "region": "center",
+      "c230": 0.7814319739997507,
+      "G230": 2.1845983147400134,
+      "c230_vs_archived_radial_percent": -7.550170819202984,
+      "G230_vs_archived_radial_percent": -6.182408220033963
+    },
+    {
+      "region": "edge",
+      "c230": 0.5956175205430426,
+      "G230": 1.8141508745680226,
+      "c230_vs_archived_radial_percent": -29.533548839259915,
+      "G230_vs_archived_radial_percent": -22.09127644697174
+    }
+  ],
+  "physical_window_sensitivity": [
+    {
+      "requested_quiet_duration_s": 104.56,
+      "samples": 8,
+      "actual_timestamp_span_s": 103.11973892289643,
+      "slope_km": 0.010321071006513083,
+      "r2": 0.996392353472156,
+      "g_at_target": 2.346377970062499,
+      "c_at_target": 0.8528728498126593
+    },
+    {
+      "requested_quiet_duration_s": 235.71,
+      "samples": 16,
+      "actual_timestamp_span_s": 220.97086912049235,
+      "slope_km": 0.010289343258882809,
+      "r2": 0.9954088426494752,
+      "g_at_target": 2.3356767368357025,
+      "c_at_target": 0.8483016721862472
+    },
+    {
+      "requested_quiet_duration_s": 661.3879270715354,
+      "samples": 45,
+      "actual_timestamp_span_s": 648.1812160867776,
+      "slope_km": 0.01027929420578793,
+      "r2": 0.9969708262064148,
+      "g_at_target": 2.3673282648137506,
+      "c_at_target": 0.8617620048256074
+    },
+    {
+      "requested_quiet_duration_s": 1322.7758541430708,
+      "samples": 90,
+      "actual_timestamp_span_s": 1311.0938234482546,
+      "slope_km": 0.01033852662869931,
+      "r2": 0.997350053161821,
+      "g_at_target": 2.3537397309098522,
+      "c_at_target": 0.8560054381161294
+    }
+  ],
+  "limitations": [
+    "Same17-output normalization rule does not imply equal physical quiet duration: P26 cadence14.731s versus S6 cadence6.535s. The physical-window check is reported separately.",
+    "P26 and S6 have different radial grids and HS/VHS collision laws; matched reduction does not isolate geometry.",
+    "The updated comparison uses a last-two-cycle median; it must not be described as the published fifth-cycle P26 number.",
+    "Exact historical provenance of the discarded hard-coded curve remains unknown; no claim that it is fabricated or that the original simulation is wrong."
+  ],
+  "all_100_historical_growth_values_reproduced": true,
+  "all_100_historical_growth_values_max_abs_difference": 0.0
+}

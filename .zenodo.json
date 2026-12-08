@@ -1,0 +1,58 @@
+{
+  "creators": [
+    {
+      "name": "Perez Chavez, Jose A.",
+      "affiliation": "Howard University",
+      "orcid": "0000-0002-7407-5297"
+    },
+    {
+      "name": "Tucker, Orenthal J.",
+      "affiliation": "Hampton University",
+      "orcid": "0000-0002-8235-5440"
+    },
+    {
+      "name": "Carberry Mogan, Shane R.",
+      "affiliation": "KTH Royal Institute of Technology",
+      "orcid": "0000-0002-0261-8117"
+    },
+    {
+      "name": "Johnson, Robert E.",
+      "affiliation": "University of Virginia",
+      "orcid": "0000-0001-7798-5918"
+    },
+    {
+      "name": "Blaszczak-Boxe, Christopher",
+      "affiliation": "Howard University",
+      "orcid": "0000-0002-5288-961X"
+    }
+  ],
+  "version": "2.0.0-rc.1",
+  "publication_date": "2026-12-07",
+  "access_right": "open",
+  "keywords": [
+    "Mars",
+    "DSMC",
+    "acoustic waves",
+    "finite source",
+    "molecular kinetics",
+    "reproducibility"
+  ],
+  "language": "eng",
+  "upload_type": "software",
+  "title": "Analysis software for: Finite-Source Acoustic Waves Near a Mars-like Exobase in Idealized DSMC Simulations",
+  "license": "mit-license",
+  "description": "Review candidate for manuscript 2026JE009751: revised production analysis, QA/provenance audits, and independent archival reanalysis are separate workflows. Primary real-data diagnostics use the imposed 661.3879 s period; the FFT-bin period is a sensitivity check. Figure 3/Table 2 use raw P26 reduced with the declared S6 rule; the historical fifth-cycle benchmark remains separate. Production S4 is the 2024 two-cell run. Collision diagnostics support VHS for S1–S6 and HS for P26 without exact executable/source linkage. Correlated-noise coverage is not calibrated; the Fourier benchmark is corrected; diffusion is a conditional continuum comparison. The independent original-archive workflow is not revised production reproduction. The review receipt and manifests identify the exact candidate code and paired inputs. No new DSMC simulation, merged release, revised public DOI or journal acceptance is claimed. Candidate version and date require confirmation before publication.",
+  "related_identifiers": [
+    {
+      "identifier": "10.5281/zenodo.18667491",
+      "relation": "issupplementto",
+      "scheme": "doi",
+      "resource_type": "dataset"
+    },
+    {
+      "identifier": "https://github.com/AstroJosePC/2d-dsmc-wave-analysis",
+      "relation": "isidenticalto",
+      "scheme": "url"
+    }
+  ]
+}

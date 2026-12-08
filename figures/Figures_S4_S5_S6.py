@@ -18,7 +18,7 @@ import seaborn as sns
 
 from helper_funcs import (CANDIDATE_BASELINES, DEFAULT_N_BOOT, DEFAULT_SEED, DEFAULT_SNR_CUT, PLOT_CAP,
                           REFERENCE_ALTITUDE_KM, attenuation_table, cached_lockin_reduction,
-                          compute_horizontal_resolution, detect_wave_period, fit_all, fit_over_cutoff, load_run,
+                          analysis_period, compute_horizontal_resolution, detect_wave_period, fit_all, fit_over_cutoff, load_run,
                           lockin_time_windows, make_figure_minimal, output_dir, plot_lockin_time_windows,
                           plot_two_branch, run_retrieval_at_max)
 
@@ -41,7 +41,7 @@ else:
     wave_indices = np.where((time >= wave_start) & (time <= wave_end))[0]
     density_ts = processor.density_data[wave_indices, alt_idx, int((jL + jR) / 2)]
     perturbation = (density_ts - bg["density"][alt_idx]) / bg["density"][alt_idx] * 100
-    period = detect_wave_period(time[wave_indices], perturbation)[0]
+    period = analysis_period(detect_wave_period(time[wave_indices], perturbation)[0], params)
     d_phi_km = compute_horizontal_resolution(params, REFERENCE_ALTITUDE_KM)
     domain_max = min(jL, n_azi - 1 - jR) * d_phi_km  # columns run outward to the domain edge
     baselines = [b for b in CANDIDATE_BASELINES if b <= domain_max]

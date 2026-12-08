@@ -1,0 +1,51 @@
+{
+  "geometry": "VERTICAL toy:100\u2013300km,100 spatial points;0\u20133600s,500 times;lambda=50km,P=600s;100 noise seeds,noise sd=.5 amplitude",
+  "finding": "For cos(k*z-omega*t), numpy fft2 has peaks at (+k,-omega) and (-k,+omega). The supplied benchmark searches (+k,+omega), excluding the intended traveling-wave peak.",
+  "action": "Retire the approximately70% Fourier-error claim and its superiority interpretation. The vertical geometry also does not establish performance for a311km horizontal aperture.",
+  "correction": "Search positive k and negative temporal FFT frequency; report physical positive omega=-omega_fft; otherwise preserve benchmark settings.",
+  "corrected_noiseless_wavelength_km": 50.50505050505052,
+  "statistics": {
+    "original_basic": {
+      "mean_wavelength_km": 14.516934606657028,
+      "std_wavelength_km": 13.762726629577745,
+      "mean_absolute_error_pct": 72.47454829510345,
+      "std_absolute_error_pct": 23.265471097222267
+    },
+    "corrected_basic": {
+      "mean_wavelength_km": 50.50505050505051,
+      "std_wavelength_km": 7.105427357601002e-15,
+      "mean_absolute_error_pct": 1.0101010101010388,
+      "std_absolute_error_pct": 0.0
+    },
+    "original_windowed": {
+      "mean_wavelength_km": 11.28536804275363,
+      "std_wavelength_km": 13.038310999240633,
+      "mean_absolute_error_pct": 78.8770753623042,
+      "std_absolute_error_pct": 21.29995557463043
+    },
+    "corrected_windowed": {
+      "mean_wavelength_km": 50.50505050505051,
+      "std_wavelength_km": 7.105427357601002e-15,
+      "mean_absolute_error_pct": 1.0101010101010388,
+      "std_absolute_error_pct": 0.0
+    },
+    "original_frequency_constrained": {
+      "mean_wavelength_km": 19.109362002249235,
+      "std_wavelength_km": 20.35363562780813,
+      "mean_absolute_error_pct": 70.81831303253858,
+      "std_absolute_error_pct": 21.419022758660862
+    },
+    "corrected_frequency_constrained": {
+      "mean_wavelength_km": 50.50505050505051,
+      "std_wavelength_km": 7.105427357601002e-15,
+      "mean_absolute_error_pct": 1.0101010101010388,
+      "std_absolute_error_pct": 0.0
+    },
+    "projection_known_period": {
+      "mean_wavelength_km": 49.99875433370805,
+      "std_wavelength_km": 0.020744169587381546,
+      "mean_absolute_error_pct": 0.03304217249073471,
+      "std_absolute_error_pct": 0.025213168436678913
+    }
+  }
+}

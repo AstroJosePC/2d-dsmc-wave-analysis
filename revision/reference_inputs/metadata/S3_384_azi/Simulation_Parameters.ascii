@@ -1,0 +1,49 @@
+ Simulation Information
+ 
+ Planetary Body Information
+ 
+ Radius:    3389.5000000000000      [km]
+ Mass:    6.4171000000000003E+023 [kg]
+ 
+ 
+ Species Information
+ 
+ Name: O
+ Energy Type: Thermal
+ Mass:    16.000000000000000       [amu]
+ Particle Weight:    1.2733829040886261E+025  [molecules/particle]
+ 
+ 
+ Collision Information
+ 
+ Collision Type:                     1
+ Species 1: O
+ Species 2: O
+ Energy: Thermal
+ Reduced Mass:    8.0000000000000000      [amu]
+ 
+ 
+ Time Step:   0.13069995325516598      [s]
+ 
+ 
+ Simulation Parameters
+ 
+ Number of Total Simulations Steps:                 74000
+ Samples Taken Every                     1 Steps
+ Averages Taken Every                    50 Steps
+ 
+ Lower Radial Boundary of Grid:    3489.5000000000000      [km]
+ Upper Radial Boundary of Grid:    4190.8551574331595      [km]
+ 
+ Number of Radial Cells:                     75
+ Number of Zenith Cells:                      1
+ Number of Azimuth Cells:                   384
+ Number of Surface Cells:                   384
+ Total Number of Cells:                 28800
+ Start Step of Wave Injection:                 38400
+ End Step of Wave Injection:                 63703
+ Wave Injection Frequency:    9.4999999999999998E-003 [rad/s]
+ Wave Injection Amplitude:   0.25000000000000000      [particles/m^2 s]
+ Wave Type: Sine
+ Wave Horizontal Wavelength:    0.0000000000000000      [deg]
+ Wave Horizontal Injection Width                   34 cells

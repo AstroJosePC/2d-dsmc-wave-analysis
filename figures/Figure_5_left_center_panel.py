@@ -28,7 +28,7 @@ from scipy.optimize import minimize_scalar
 from scipy.signal import find_peaks
 
 from optimized_loader import OptimizedDSMCDataProcessor
-from helper_funcs import detect_wave_period, output_dir, run_path
+from helper_funcs import analysis_period, detect_wave_period, output_dir, run_path
 
 
 DEFAULT_SIM_PATH_1D = str(run_path("P26"))
@@ -180,6 +180,7 @@ def prepare_simulation(
         * 100,
     )
 
+    period = analysis_period(period, processor.params)
     generous_mask = (time >= wave_start + period) & (time <= min(wave_start + 7 * period, wave_end))
     generous_times = time[generous_mask]
     generous_indices = np.where(generous_mask)[0]

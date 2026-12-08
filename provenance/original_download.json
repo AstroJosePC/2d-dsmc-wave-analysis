@@ -1,0 +1,16 @@
+{
+  "data_doi": "10.5281/zenodo.18667492",
+  "record_api": "https://zenodo.org/api/records/18667492",
+  "zip_url": "https://zenodo.org/api/records/18667492/files/2d-dsmc-wave-data.zip/content",
+  "zip_size": 2781461441,
+  "zip_md5": "fdc142c4a2475a07ae563bda40b44706",
+  "s6_member": {
+    "name": "S6_1024_azi/Results_20240722_041906.318.tar.xz",
+    "size": 1109090788,
+    "compressed_size": 1109090788,
+    "method": 0,
+    "offset": 1672366665,
+    "crc": 2777382181
+  },
+  "s6_sha256": "512e24a1a5d29c5b2b1509cc2e9f6df4e1833e353c961a1be4e7187f107a4a61"
+}

@@ -16,7 +16,9 @@ authors:
 - family-names: "Blaszczak-Boxe"
   given-names: "Christopher"
   orcid: "https://orcid.org/0000-0002-5288-961X"
-title: "Analysis code for: Finite-Source Acoustic Waves Near a Mars-like Exobase"
-version: v2.0.0
+title: "Analysis software for: Finite-Source Acoustic Waves Near a Mars-like Exobase in Idealized DSMC Simulations"
+version: 2.0.0-rc.1
 doi: 10.5281/zenodo.18667658
 url: "https://github.com/AstroJosePC/2d-dsmc-wave-analysis"
+
+license: MIT

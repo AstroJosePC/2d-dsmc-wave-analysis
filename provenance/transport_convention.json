@@ -1,0 +1,58 @@
+{
+  "omega": 0.67,
+  "sigma_ref_m2": 4.5e-20,
+  "T_ref_K": 273,
+  "convention": "sigma_lambda(T) evaluated at the mean relative speed; lambda=1/(sqrt(2)*n*sigma_lambda)",
+  "collision_integral_dimensionless_ratio": 0.8450954877277227,
+  "solver_factor_quadrature": 1.1832982361422633,
+  "solver_factor_gamma": 1.183298236142263,
+  "bird_factor": 1.15854718183398,
+  "solver_over_bird": 1.0213638725261946,
+  "diffusion_length_change_pct": 1.06254857889716,
+  "solver_to_HS_viscosity_270K": 1.1810775297790308,
+  "bird_to_HS_viscosity_270K": 1.156372925995324,
+  "notes": [
+    "First Chapman-Enskog isotropic-scattering approximation under the supplied solver cross-section convention.",
+    "Uses product of separately averaged cbar and mean free path, preserving production averaging.",
+    "delta=sqrt(nu*P/pi) is a momentum-diffusion comparison scale. Acoustic effective diffusivity (7/3)*nu is separately labeled.",
+    "Neither coefficient is a direct transport-flux diagnostic or a kinetic attenuation prediction. Exact executable/source provenance remains unverified."
+  ],
+  "rows": [
+    {
+      "altitude_km": 148.31822185407904,
+      "period_s": 661.3879270715354,
+      "mfp_km": 5.243898853685026,
+      "mean_thermal_speed_ms": 597.7986010006894,
+      "nu_solver_m2s": 1820846.4194131491,
+      "nu_bird_m2s": 1782759.7670060045,
+      "delta_solver_km": 19.578970562762105,
+      "delta_bird_km": 19.373121733099048,
+      "acoustic_diffusivity_length_km": 29.90737154438983,
+      "random_walk_scale_km": 45.533677980390195
+    },
+    {
+      "altitude_km": 231.35515743315918,
+      "period_s": 661.3879270715354,
+      "mfp_km": 38.700703446463315,
+      "mean_thermal_speed_ms": 597.9957616326201,
+      "nu_solver_m2s": 13442532.05660448,
+      "nu_bird_m2s": 13161354.555606453,
+      "delta_solver_km": 53.19780774391778,
+      "delta_bird_km": 52.63849813008377,
+      "acoustic_diffusivity_length_km": 81.26099359740373,
+      "random_walk_scale_km": 123.71906067836362
+    },
+    {
+      "altitude_km": 315.3551574331592,
+      "period_s": 661.3879270715354,
+      "mfp_km": 267.73064620513134,
+      "mean_thermal_speed_ms": 598.1747129776921,
+      "nu_solver_m2s": 93022980.8337685,
+      "nu_bird_m2s": 91077218.7425131,
+      "delta_solver_km": 139.94207887082464,
+      "delta_bird_km": 138.4707597805879,
+      "acoustic_diffusivity_length_km": 213.7650564450114,
+      "random_walk_scale_km": 325.4551885036164
+    }
+  ]
+}

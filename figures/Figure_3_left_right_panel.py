@@ -17,8 +17,16 @@ growth_summary = centre_and_edge_growth(cached_growth("S6", **GROWTH_RECIPE), n_
 temp_s6 = cached_temperature_last_cycle("S6")
 temp_1d = cached_temperature_last_cycle("P26")
 
-fig = plot_figure3_manuscript(growth_summary, temp_s6, temp_1d)
+fig = plot_figure3_manuscript(growth_summary, temp_s6, temp_1d, figsize=(12, 6))
+for ax in fig.axes:
+    ax.tick_params(labelsize=12)
+    ax.xaxis.label.set_size(14)
+    ax.yaxis.label.set_size(14)
+    ax.legend(loc="lower right", fontsize=10, framealpha=.95)
+fig.axes[0].set_xlabel("G(z): normalized relative-density peak", fontsize=14)
+fig.tight_layout()
 path = output_dir("figures") / "Figure_3_combined.png"
 fig.savefig(path, dpi=300, bbox_inches="tight")
+fig.savefig(path.with_suffix(".pdf"), bbox_inches="tight")
 plt.close(fig)
 print(f"Saved {path}")
