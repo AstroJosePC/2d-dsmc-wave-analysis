@@ -1729,8 +1729,25 @@ def gmax_table(profiles):
     return pd.DataFrame(rows).sort_values("N_phi", ignore_index=True)
 
 
+def radial_growth_reference(n_last_peaks=2):
+    """Primary Figure 3/Table 2 P26 reduction, matching S6's declared recipe.
+
+    Final 17 pre-forcing outputs; nearest native 150/320 km cells; median
+    of final two cycle-normalized profiles. Cadences and collision laws differ.
+    This is distinct from the historical fifth-cycle Figure 7 benchmark.
+    """
+    data = cached_growth("P26", **GROWTH_RECIPE)
+    columns = [c for c, r in data["growth_results"].items() if r is not None]
+    if len(columns) != 1:
+        raise ValueError("Expected exactly one P26 radial column")
+    return growth_curve(data, columns[0], n_last_peaks=n_last_peaks)
+
+
 def p26_reference():
-    """P26 reference line: largest last-cycle growth of the 1D radial run."""
+    """Historical P26 fifth-cycle maximum; legacy low-MAD/first-above recipe.
+
+    Figure 7/SI S2 benchmark only, not the primary Figure 3/Table 2 statistic.
+    """
     growth_data = cached_growth("P26")
     (res,) = [r for r in growth_data["growth_results"].values() if r is not None]
     return float(np.nanmax(np.ma.filled(np.ma.asarray(res["growth_peaks"][:, -1], dtype=float), np.nan)))
@@ -1889,6 +1906,7 @@ tian_data_array = np.array([list(map(float, line.split(",")))
 TIAN_GROW = tian_data_array[:, 0]
 TIAN_ALTITUDES = tian_data_array[:, 1]
 # Wave growth data from spherical 1D model
+# LEGACY ONLY: untraced supplied 22-point curve; retired from primary comparisons.
 SPHERICAL_1D_DATA = '''
 4.994565217391305, 313.91616766467064
 4.899456521739131, 312.23952095808386
@@ -1976,12 +1994,13 @@ def plot_figure3_left_panel(
     altitudes = growth_summary["altitudes"]
     ax.plot(TIAN_FIG3_GROW, TIAN_FIG3_ALTITUDES, ls="--", color=FIG3_COLORS["1d_cart"],
             linewidth=3, label="1D Cartesian")
-    ax.plot(SPHERICAL_1D_GROW, SPHERICAL_1D_ALTITUDES, ls="-", color=FIG3_COLORS["1d_sph"],
-            linewidth=3, label="1D Spherical Model")
+    radial_z, radial_g = radial_growth_reference()
+    ax.plot(radial_g, radial_z, ls="-", color=FIG3_COLORS["1d_sph"],
+            linewidth=3, label="1D radial (P26 archive)")
     ax.plot(growth_summary["center"], altitudes, ls="-", color=FIG3_COLORS["2d_center"],
-            linewidth=3.2, label="2D Spherical Center")
+            linewidth=3.2, label="2D center (S6)")
     ax.plot(growth_summary["edge"], altitudes, ls="-", color=FIG3_COLORS["2d_edges"],
-            linewidth=3.2, label="2D Spherical Edges")
+            linewidth=3.2, label="2D edges (S6)")
 
     ax.axhline(exobase_alt_km, color=FIG3_COLORS["exobase"], linestyle=":", linewidth=2.2,
                alpha=0.9, label=f"Exobase (~{int(exobase_alt_km)} km)", zorder=2)
@@ -2040,21 +2059,21 @@ def plot_figure3_right_panel(
     ax.scatter(y_1d, alt_1d, color=FIG3_COLORS["1d_sph"], alpha=0.35, edgecolors="k",
                linewidths=0.5, s=40, zorder=3)
     ax.plot(y_pred_1d, x_pred_1d, color=FIG3_COLORS["1d_sph"], linewidth=3.5,
-            label="1D Spherical", zorder=4)
+            label="1D radial (P26)", zorder=4)
 
     # 2D Spherical Center scatter + linear fit
     ax.scatter(y_center, x_alt, color=FIG3_COLORS["2d_center"], alpha=0.35, edgecolors="k",
                linewidths=0.5, s=45, zorder=3)
     ax.plot(fit_center["slope_K_km"] * x_alt + fit_center["intercept_K"], x_alt,
             color=FIG3_COLORS["2d_center"], linestyle="-", linewidth=3.5,
-            label="2D Spherical Center", zorder=4)
+            label="2D center (S6)", zorder=4)
 
     # 2D Spherical Edges scatter + linear fit
     ax.scatter(y_edge, x_alt, color=FIG3_COLORS["2d_edges"], alpha=0.35, edgecolors="k",
                linewidths=0.5, s=45, zorder=3)
     ax.plot(fit_edge["slope_K_km"] * x_alt + fit_edge["intercept_K"], x_alt,
             color=FIG3_COLORS["2d_edges"], linestyle="-", linewidth=3.5,
-            label="2D Spherical Edges", zorder=4)
+            label="2D edges (S6)", zorder=4)
 
     ax.axhline(exobase_alt_km, color=FIG3_COLORS["exobase"], linestyle=":", linewidth=2.2,
                alpha=0.9, label=f"Exobase (~{int(exobase_alt_km)} km)", zorder=2)
@@ -2120,6 +2139,14 @@ DEFAULT_SEED = 20260908  # bootstrap seed behind Table S3
 MIN_FIT_POINTS = 4       # Table S3: fewer points above the floor do not constrain L_att
 
 K0_FIT_START = 0
+
+
+# Revision verification: explicit period policy, separate output roots per mode.
+def analysis_period(detected_period, params):
+    mode = os.environ.get("DSMC_PERIOD_MODE", "imposed")
+    if mode not in ("imposed", "fft"):
+        raise ValueError("DSMC_PERIOD_MODE must be imposed or fft")
+    return float(params.wave_period) if mode == "imposed" else float(detected_period)
 
 def _dominant_frequency(time: np.ndarray, signal: np.ndarray) -> float:
     """FFT dominant frequency after removing a linear trend, as in detect_wave_period."""
@@ -2190,7 +2217,7 @@ def compute_symmetric_lockin_reduction(
     period_idx = int(np.argmin(np.abs(radial - PERIOD_DETECTION_ALTITUDE_KM)))
     center_col = (j_left + j_right) // 2
     center_pert = (density[wave_indices, period_idx, center_col] - background[period_idx]) / background[period_idx]
-    frequency = _dominant_frequency(times[wave_indices], center_pert)
+    frequency = 1.0 / analysis_period(1.0 / _dominant_frequency(times[wave_indices], center_pert), params)
     omega = 2.0 * np.pi * frequency
     period = 1.0 / frequency
 
@@ -2204,7 +2231,7 @@ def compute_symmetric_lockin_reduction(
     quiet_all = np.where((times >= max(float(times[0]), wave_start - QUIESCENT_WINDOW_S)) & (times < wave_start))[0]
     quiet = quiet_all[times[quiet_all] >= wave_start - period]
     if quiet.size < 2:
-        raise ValueError("The pre-forcing window does not contain one usable lock-in period.")
+        raise ValueError("Need at least two pre-forcing samples for the noise projection; record whether they span a full period.")
 
     z_cycles = np.zeros((len(cycles), n_alt, k.size), dtype=complex)
     z_quiet = np.zeros((n_alt, k.size), dtype=complex)
@@ -2640,15 +2667,18 @@ MONATOMIC_GAMMA = 5.0 / 3.0                        # Elastic atomic O collisions
 MONATOMIC_PRANDTL = 2.0 / 3.0                      # Chapman-Enskog / Eucken monatomic Prandtl number
 
 def vhs_viscosity_factor(omega: float = VHS_OMEGA_ATOMIC_O) -> float:
-    """Bird (1994, Eq. 3.65 / 4.64) VHS ratio of (mu / (rho * c_bar * lambda_VHS)) to (5*pi/32).
+    """First Chapman-Enskog ratio relative to HS at the same diagnostic mean free path.
 
-    For a Variable Hard Sphere gas with viscosity temperature index omega (mu ~ T^omega) and
-    HARRAH's VHS mean free path definition lambda_VHS = c_bar / nu_coll,VHS, the Chapman-Enskog
-    prefactor 5*pi/32 is multiplied by 24 / ((5 - 2*omega)*(7 - 2*omega)). For omega = 1/2
-    (hard sphere) this factor is 1; for atomic O in HARRAH (omega = 0.67) it is 1.1585447,
-    giving C_VHS = 15*pi / (2*(5 - 2*omega)*(7 - 2*omega)) = 0.5686993.
+    Default: solver sigma at mean relative speed, 6*(pi/4)**(w-.5)/Gamma(4.5-w).
+    Set DSMC_VISCOSITY_MODE=bird only for the alternative reference normalization.
+    This is a continuum comparison coefficient, not a measured kinetic damping rate.
     """
-    return 24.0 / ((5.0 - 2.0 * omega) * (7.0 - 2.0 * omega))
+    from scipy.special import gamma as gamma_function
+    if os.environ.get("DSMC_VISCOSITY_MODE", "solver") == "bird":
+        return 24.0 / ((5.0 - 2.0 * omega) * (7.0 - 2.0 * omega))
+    # sigma_ref is defined at mean relative speed; diagnostic lambda = 1/(sqrt(2)*n*sigma_lambda).
+    nu_index = omega - 0.5
+    return 6.0 * (np.pi / 4.0) ** nu_index / gamma_function(4.0 - nu_index)
 
 def compute_preforcing_transport_profiles(
     run,
@@ -2960,7 +2990,7 @@ def column_phase_lags(run, bg_density: np.ndarray, column: int) -> Dict[str, Any
     # 0. period at 230 km
     wave_mask = (time >= wave_start) & (time <= wave_end)
     z230 = int(np.argmin(np.abs(p.radial_cells - PERIOD_ALT_KM)))
-    period = detect_wave_period(time[wave_mask], pert(np.where(wave_mask)[0], z230))[0]
+    period = analysis_period(detect_wave_period(time[wave_mask], pert(np.where(wave_mask)[0], z230))[0], p)
 
     alt_idx = np.where((p.radial_cells >= ALT_MIN_KM) & (p.radial_cells <= ALT_MAX_KM))[0]
     alts = np.asarray(p.radial_cells)[alt_idx]
@@ -3085,7 +3115,7 @@ def horizontal_phase_lags(processor, label, n_azi):
     wave_indices = np.where(wave_mask)[0]
     density_ts = processor.density_data[wave_indices, r_idx, center_col]
     perturbation = (density_ts - bg["density"][r_idx]) / bg["density"][r_idx] * 100
-    period, _, _, _ = detect_wave_period(time[wave_mask], perturbation)
+    period = analysis_period(detect_wave_period(time[wave_mask], perturbation)[0], processor.params)
 
     # Compute horizontal resolution
     azi_edges_rad = np.deg2rad(processor.params.azi_edges)
@@ -3855,7 +3885,7 @@ def make_figure_minimal(res, png_path, pdf_path):
 
         ax1.axhline(CEILING_PERIODS, color="0.4", lw=0.9, ls=":", zorder=3)
         ax1.text(0.985, CEILING_PERIODS + 0.02,
-                 rf"retrieval ceiling ($\tau = {CEILING_PERIODS}\,P$)",
+                 rf"empirical benchmark ($\tau = {CEILING_PERIODS}\,P$)",
                  transform=ax1.get_yaxis_transform(), ha="right", va="bottom",
                  fontsize=7, color="0.4")
 
@@ -3870,7 +3900,7 @@ def make_figure_minimal(res, png_path, pdf_path):
             span_hi = B.max() * 1.04
             ax2.axvspan(ceil_cross, span_hi, color="0.93", zorder=0)
             ax2.text((ceil_cross + span_hi) / 2.0, 0.97,
-                     "beyond lag ceiling\n" + r"($\tau_\mathrm{max} > %.2f\,P$)" % CEILING_PERIODS,
+                     "beyond benchmark range\n" + r"($\tau_\mathrm{max} > %.2f\,P$)" % CEILING_PERIODS,
                      transform=ax2.get_xaxis_transform(), ha="center", va="top",
                      fontsize=7, color="0.35")
 
@@ -3882,7 +3912,7 @@ def make_figure_minimal(res, png_path, pdf_path):
                      elinewidth=0.9, capsize=2, zorder=4)
         ax2.plot([300.0], [lam300], "o", ms=9, mfc="none", mec=TOL_BLUE, mew=1.2,
                  zorder=5)
-        ax2.annotate(rf"adopted: $\lambda_h = {lam300:.0f} \pm {err300:.0f}$ km",
+        ax2.annotate(rf"coupled fit: $\lambda_h = {lam300:.0f} \pm {err300:.0f}$ km",
                      xy=(300.0, lam300 + err300), xytext=(330.0, lam300 + 55.0),
                      fontsize=8, color=TOL_BLUE, ha="left", va="center",
                      arrowprops=dict(arrowstyle="-", color=TOL_BLUE, lw=0.7,

@@ -1,0 +1,635 @@
+{
+  "scope": "Separate evidence inputs; production archive remains byte-identical and separately distributed. Original independent S4 metadata are experimental, not production.",
+  "files": [
+    {
+      "path": "independent_expected/analysis_results.json",
+      "bytes": 49710,
+      "sha256": "f1d529d3a52d2d38896cfc83e3bb2a3b4606378c7b789ca658e54e8ae24f1eba"
+    },
+    {
+      "path": "independent_expected/attenuation_profile_148.3km.npz",
+      "bytes": 296211,
+      "sha256": "458d3b874cb1b2e3cff9b1807c1328896c377c0edb7b9187d6b6d3fa5ce1f349"
+    },
+    {
+      "path": "independent_expected/attenuation_profile_231.4km.npz",
+      "bytes": 296107,
+      "sha256": "58832f95315554a59dfba1c1c0ebbd190906c8a0755db3e577aaf061dd1bd170"
+    },
+    {
+      "path": "independent_expected/attenuation_profile_315.4km.npz",
+      "bytes": 295972,
+      "sha256": "8f608eb07aabe4aedb01c7112e01a3165c2b9d780a92a226ca442c5e3812faa0"
+    },
+    {
+      "path": "independent_expected/injection_350_independent_gaussian.npy",
+      "bytes": 4128,
+      "sha256": "2965da992473884e6f2f84385a101bc90c79c9e9e26d2b5676f27d00a7dcd2ed"
+    },
+    {
+      "path": "independent_expected/injection_350_measured_joint_blocks_10.npy",
+      "bytes": 4128,
+      "sha256": "dcaa4330431de5d26d12c3e639003cf0bd79b4bc6fe681f4183c583bca5a6ef1"
+    },
+    {
+      "path": "independent_expected/injection_350_measured_joint_blocks_20.npy",
+      "bytes": 4128,
+      "sha256": "323d91d4fe65966532fd8aa933baa6ce9d1c2cf0a283602e441256433b8c58a6"
+    },
+    {
+      "path": "independent_expected/injection_350_measured_joint_blocks_40.npy",
+      "bytes": 4128,
+      "sha256": "b75eb92272ce9f34354e77e44e42709ad0db64889bfbf5311740efa1b71ac408"
+    },
+    {
+      "path": "independent_expected/injection_450_independent_gaussian.npy",
+      "bytes": 4128,
+      "sha256": "83ef14655bec7243aef0363c7d594b02686def7d69a7151183f9eaa85f40a0d8"
+    },
+    {
+      "path": "independent_expected/injection_450_measured_joint_blocks_10.npy",
+      "bytes": 4128,
+      "sha256": "a7cff0daba22cb9df0c74b00295172465b4f53c4889b7b04594c0238f2e97b60"
+    },
+    {
+      "path": "independent_expected/injection_450_measured_joint_blocks_20.npy",
+      "bytes": 4128,
+      "sha256": "0f946516d7f86553dd473bc2105fd277b0c41460999fc755283d240990643337"
+    },
+    {
+      "path": "independent_expected/injection_450_measured_joint_blocks_40.npy",
+      "bytes": 4128,
+      "sha256": "e9e3fde661c5df72c1ad1588f678914d1da2ff63d4c5c0faa97583115de4ab63"
+    },
+    {
+      "path": "independent_expected/injection_650_independent_gaussian.npy",
+      "bytes": 4128,
+      "sha256": "eef15712e71aa93780868eddaf555e4c0c935c03f67ce47abbf03649e6a5b943"
+    },
+    {
+      "path": "independent_expected/injection_650_measured_joint_blocks_10.npy",
+      "bytes": 4128,
+      "sha256": "b717dea8f6779b1be840120b637c82c893fbc7f746f9d3fcd959a003a4fe5a93"
+    },
+    {
+      "path": "independent_expected/injection_650_measured_joint_blocks_20.npy",
+      "bytes": 4128,
+      "sha256": "caac50ca4e84730cee9ce4ead54615ac04ff15f5d7e32402f2e28df6b4ad4044"
+    },
+    {
+      "path": "independent_expected/injection_650_measured_joint_blocks_40.npy",
+      "bytes": 4128,
+      "sha256": "54401a3c210fe792fb6e791371781d810e8b341d39e02cc06ac1336e52ce8d0f"
+    },
+    {
+      "path": "independent_expected/original_s6_probe.json",
+      "bytes": 8693,
+      "sha256": "adf21530e3598dd15f0bcd946aa2000409a7b91d6c46df88359ded50c817ea04"
+    },
+    {
+      "path": "independent_inputs/metadata_all_runs.json",
+      "bytes": 3878,
+      "sha256": "c01604dd6c2d5dbd654740815410fbd6eb8481c7f8f7dcf462f3a860210642a7"
+    },
+    {
+      "path": "independent_inputs/Original_S6_Targeted_Fields.npz",
+      "bytes": 17774554,
+      "sha256": "abfd49fff3d3a6948ec2615105fc932ac485f05236d45d480f7bcea9d8e679c1"
+    },
+    {
+      "path": "collision/data/cell_fields/subsample_manifest.json",
+      "bytes": 2088,
+      "sha256": "8eac1d77225d5bab703f2f783149600b3f8da830784d2435414d23510af244c0"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240719_003802.440/macro_Kinetic Temperature.npy",
+      "bytes": 1332128,
+      "sha256": "098536cd39f9385a706ca043fc9614b5e6587c19e6ebc9a9ce89f5417cb27dca"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240719_003802.440/macro_Mean Free Path.npy",
+      "bytes": 1332128,
+      "sha256": "850b4fa311b69b02b9385d11e88ed0a0cfd124e2f1487fb73d7cf725904421c2"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240719_003802.440/macro_Number Density.npy",
+      "bytes": 1332128,
+      "sha256": "c3088e8da7579475442fb75f3bce054f1ab187b2976fce1cc26da53273ea6ff3"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240719_003802.440/macro_Number Particles.npy",
+      "bytes": 1332128,
+      "sha256": "638330351263cdf666941e7f1947db0385927e6d6794aa5f3d47f301e1c7e38a"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240719_025013.785/macro_Kinetic Temperature.npy",
+      "bytes": 1332128,
+      "sha256": "39be973899f9168e9f436ac5cfac41b5e751f8c95218a45bec1f098eacf453e6"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240719_025013.785/macro_Mean Free Path.npy",
+      "bytes": 1332128,
+      "sha256": "e154f78fd28658f2adcb63804c0740c71f93ae66d0257908f49bfb151e2a64a4"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240719_025013.785/macro_Number Density.npy",
+      "bytes": 1332128,
+      "sha256": "bee68043b288a92182098ce0d072e3c5d389894b37151871b91b2df0a93e1e7b"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240719_025013.785/macro_Number Particles.npy",
+      "bytes": 1332128,
+      "sha256": "d75cea77d20c55a72804a554b34935ca43b8454996c4e36b49e092c59abbfbac"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240719_025200.987/macro_Kinetic Temperature.npy",
+      "bytes": 1332128,
+      "sha256": "7a292ee5dc9177c11a12c38f92145e9b396b3d8bf97ad7aec87ecea76dc73c3e"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240719_025200.987/macro_Mean Free Path.npy",
+      "bytes": 1332128,
+      "sha256": "f8106d6eae78bc0570e7b9cd9d9c894694712a92ef032ee6d037bd4d3acbc82b"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240719_025200.987/macro_Number Density.npy",
+      "bytes": 1332128,
+      "sha256": "1844fefe332b5f38c3afc8ddd458fc7bc5e79ed2c68be6f6749b51a53f28e524"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240719_025200.987/macro_Number Particles.npy",
+      "bytes": 1332128,
+      "sha256": "26f1450b1b8840665ec631896a3ac8da4349c0056c56fedca6ce2148bf7d88e4"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240722_034301.982/macro_Kinetic Temperature.npy",
+      "bytes": 1332128,
+      "sha256": "801258ce8b4fc7147e546fb82bf69cfcfc1b49a710c8c152e60b5556370508b8"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240722_034301.982/macro_Mean Free Path.npy",
+      "bytes": 1332128,
+      "sha256": "ea3cd5cd60a606a8b34d85ceb53b9eb866f7b6c1e040845b8e5b5364d58f9a02"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240722_034301.982/macro_Number Density.npy",
+      "bytes": 1332128,
+      "sha256": "bb4e8300520cf66f9c222fb41af34f1dc64ed20a8f6972e7c9521c1652ab3572"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240722_034301.982/macro_Number Particles.npy",
+      "bytes": 1332128,
+      "sha256": "02a39da900e8858b54966afbbcb0f64fa8fba0984b7dfb4a9ad593db14fae50c"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240722_040346.456/macro_Kinetic Temperature.npy",
+      "bytes": 1332128,
+      "sha256": "537faac04606846ff1c2c4f1ea4c751e2cdb15eec6238b07ead82e04688411b5"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240722_040346.456/macro_Mean Free Path.npy",
+      "bytes": 1332128,
+      "sha256": "7183394bc1d669b1aad5ad9db9c217679376c145461a3314fad180632fc4097b"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240722_040346.456/macro_Number Density.npy",
+      "bytes": 1332128,
+      "sha256": "d09e986797748ea2971a8674c6799f7eef5a119baf318b96628d3850e4a48b27"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240722_040346.456/macro_Number Particles.npy",
+      "bytes": 1332128,
+      "sha256": "e6d005a3f6db1472f5e9cf65707d436567bc97b5e7e3e45c65d4038687ee2757"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240722_041906.318/macro_Kinetic Temperature.npy",
+      "bytes": 1332128,
+      "sha256": "3215e596ea38badb51cf94ffbc0cc916b294864ff10750eb0e05b77b41e319a6"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240722_041906.318/macro_Mean Free Path.npy",
+      "bytes": 1332128,
+      "sha256": "80492fd301b5b4602c97e63ffb43121a4da0a75a798fad3635154f75625c3616"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240722_041906.318/macro_Number Density.npy",
+      "bytes": 1332128,
+      "sha256": "4155ed8cb7678c95b1bba38a4952168cea3d1970b2d9d4e1857146c335e76786"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240722_041906.318/macro_Number Particles.npy",
+      "bytes": 1332128,
+      "sha256": "1f553e477c5261b9db9783f5f51395eb355694777d345611365746a1318800c8"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20250326_133319.916/macro_Kinetic Temperature.npy",
+      "bytes": 462848,
+      "sha256": "decd76b2af0439dbf4f67ae93eece9d1a883a122a1b980c087092db8d4634d05"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20250326_133319.916/macro_Mean Free Path.npy",
+      "bytes": 462848,
+      "sha256": "fc2fd3042d573d9923cabab8730ae97e18b36566ad1b04b4072a21a084a02983"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20250326_133319.916/macro_Number Density.npy",
+      "bytes": 462848,
+      "sha256": "c8c3360133974526f82a1fea83b519827c546c2bb8fa323e73a51559af2cdea8"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20250326_133319.916/macro_Number Particles.npy",
+      "bytes": 462848,
+      "sha256": "6fd018fdf9b8ea06ca60e3b4bf3938083943a6cbb6f91ff3e535d70a42477e52"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240719_003802.440/Info/Simulation_Parameters.ascii",
+      "bytes": 1443,
+      "sha256": "4068d21b6349a7d04a219d41f3be91167b7ae15b92f3a57dbbf45f2ed1f05b32"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240719_025013.785/Info/Simulation_Parameters.ascii",
+      "bytes": 1443,
+      "sha256": "1687e62f6a560fb0d332c21b3e11679857834804018c77d8af7eacb1c3e6cf38"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240719_025200.987/Info/Simulation_Parameters.ascii",
+      "bytes": 1443,
+      "sha256": "8e98ef449bafaae8076712bcb2668699513fa9a0732c43d84306f15c790cc376"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240722_034301.982/Info/Simulation_Parameters.ascii",
+      "bytes": 1443,
+      "sha256": "06b5c56fdbbc090ee95155588196f70bf3f3768ece3f856df287b1fc80323cf4"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240722_040346.456/Info/Simulation_Parameters.ascii",
+      "bytes": 1443,
+      "sha256": "b6d305bc8dfbe98c6d0190765a7db22511ea2367ec6988a44d99fa5a767487a1"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20240722_041906.318/Info/Simulation_Parameters.ascii",
+      "bytes": 1443,
+      "sha256": "2109e2ee3cacb8d75b7990ece2f284b0b1f4f45748738a11727a9b17ab4df9d9"
+    },
+    {
+      "path": "collision/data/cell_fields/Results_20250326_133319.916/Info/Simulation_Parameters.ascii",
+      "bytes": 1493,
+      "sha256": "438f14d4a4724af348597f9d86c4743d33af6e9e22f3e3eec4c4c79ae0c5cc30"
+    },
+    {
+      "path": "collision/data/full_data_fits/cache/collision_xsec_S0_member_N50.npz",
+      "bytes": 31806,
+      "sha256": "b63ae618da3ff63883d10c4162e1a9f8900997bba3147bf8f34a824d9febe90e"
+    },
+    {
+      "path": "collision/data/full_data_fits/cache/collision_xsec_S1_member_N50.npz",
+      "bytes": 31414,
+      "sha256": "2bddd3049a14695b010e6289c1516183c07b5edb4cbe06e363ecb0af59f7af52"
+    },
+    {
+      "path": "collision/data/full_data_fits/cache/collision_xsec_S2_member_N50.npz",
+      "bytes": 31414,
+      "sha256": "582c4d54d9db20405c44a7d6ceca8eeb3a30337647fe62f15c8a2a126afee0ff"
+    },
+    {
+      "path": "collision/data/full_data_fits/cache/collision_xsec_S3_member_N50.npz",
+      "bytes": 31414,
+      "sha256": "2edf78d5f48aa2586e719d5de9bc757c87744ac6cabdd00da3adb614ed01f088"
+    },
+    {
+      "path": "collision/data/full_data_fits/cache/collision_xsec_S4_member_N50.npz",
+      "bytes": 31414,
+      "sha256": "fbe80c605d4de1afa62289d3ee1cf26bcca839c41737fcea1212af91aa4e9279"
+    },
+    {
+      "path": "collision/data/full_data_fits/cache/collision_xsec_S5_member_N50.npz",
+      "bytes": 31414,
+      "sha256": "af292aea23fc4cb9afe37614553616cedd411fc203ec1367b7f6a8521b329f0a"
+    },
+    {
+      "path": "collision/data/full_data_fits/cache/collision_xsec_S6_member_N50.npz",
+      "bytes": 31798,
+      "sha256": "4860311fbf05507accb6f770e3349b9517f97f6e05546d8c1d09d76d060d04a7"
+    },
+    {
+      "path": "independent_inputs/data/2d_growth_peak_data.parquet",
+      "bytes": 107895,
+      "sha256": "588f99a6c50979a17b1b1e58653f863cdcee88b2112e970e46b04a45b9d7e263"
+    },
+    {
+      "path": "independent_inputs/data/heating_rate_data_1d_radial.npz",
+      "bytes": 9347,
+      "sha256": "9b5dcafcdeb6a370517ff9db95c1d0b0a1ff4ff56ef3eff333e5619b855f2d28"
+    },
+    {
+      "path": "independent_inputs/S6_reduced/density_three_altitudes.npz",
+      "bytes": 31471477,
+      "sha256": "39dc991d321318346a6d939b5e654af3eb76d140c53d1a2988d0f343a30f48a2"
+    },
+    {
+      "path": "independent_inputs/metadata/S1_128_azi/Radial_Cells.ascii",
+      "bytes": 15300,
+      "sha256": "a7e209c01536929a0ac3257edd6993df49e7dcefae8a6d8b60c1f36deb71b42c"
+    },
+    {
+      "path": "independent_inputs/metadata/S1_128_azi/Simulation_Parameters.ascii",
+      "bytes": 1443,
+      "sha256": "4068d21b6349a7d04a219d41f3be91167b7ae15b92f3a57dbbf45f2ed1f05b32"
+    },
+    {
+      "path": "independent_inputs/metadata/S1_128_azi/Surface_Cells.ascii",
+      "bytes": 54784,
+      "sha256": "bef6735e41b8af187cf2ea8f4fcf289d18810b9cd44a6227342d39a31b3fe80e"
+    },
+    {
+      "path": "independent_inputs/metadata/S2_256_azi/Radial_Cells.ascii",
+      "bytes": 15300,
+      "sha256": "a7e209c01536929a0ac3257edd6993df49e7dcefae8a6d8b60c1f36deb71b42c"
+    },
+    {
+      "path": "independent_inputs/metadata/S2_256_azi/Simulation_Parameters.ascii",
+      "bytes": 1443,
+      "sha256": "1687e62f6a560fb0d332c21b3e11679857834804018c77d8af7eacb1c3e6cf38"
+    },
+    {
+      "path": "independent_inputs/metadata/S2_256_azi/Surface_Cells.ascii",
+      "bytes": 109568,
+      "sha256": "7748a43acb13e9f8be833ab19aabbde3cdf4c338c6ac73fe14b7871ee562ff8e"
+    },
+    {
+      "path": "independent_inputs/metadata/S3_384_azi/Radial_Cells.ascii",
+      "bytes": 15300,
+      "sha256": "a7e209c01536929a0ac3257edd6993df49e7dcefae8a6d8b60c1f36deb71b42c"
+    },
+    {
+      "path": "independent_inputs/metadata/S3_384_azi/Simulation_Parameters.ascii",
+      "bytes": 1443,
+      "sha256": "8e98ef449bafaae8076712bcb2668699513fa9a0732c43d84306f15c790cc376"
+    },
+    {
+      "path": "independent_inputs/metadata/S3_384_azi/Surface_Cells.ascii",
+      "bytes": 164352,
+      "sha256": "1037c29f2bcc808a2d8eec0269d4d38e57263f8a1c1d57de0858e3744d6c7cc4"
+    },
+    {
+      "path": "independent_inputs/metadata/S4_512_azi/Radial_Cells.ascii",
+      "bytes": 15300,
+      "sha256": "a7e209c01536929a0ac3257edd6993df49e7dcefae8a6d8b60c1f36deb71b42c"
+    },
+    {
+      "path": "independent_inputs/metadata/S4_512_azi/Simulation_Parameters.ascii",
+      "bytes": 1493,
+      "sha256": "c8aebc5cfb3738ceb6fe2709d694bb3cd1d2bf739a2d0786fede77cb3120a190"
+    },
+    {
+      "path": "independent_inputs/metadata/S4_512_azi/Surface_Cells.ascii",
+      "bytes": 219136,
+      "sha256": "91f9aa46009842dc66e635e482f4f3a1fd01a2ff2a24a6e666a45de90bb7f706"
+    },
+    {
+      "path": "independent_inputs/metadata/S5_640_azi/Radial_Cells.ascii",
+      "bytes": 15300,
+      "sha256": "a7e209c01536929a0ac3257edd6993df49e7dcefae8a6d8b60c1f36deb71b42c"
+    },
+    {
+      "path": "independent_inputs/metadata/S5_640_azi/Simulation_Parameters.ascii",
+      "bytes": 1443,
+      "sha256": "b6d305bc8dfbe98c6d0190765a7db22511ea2367ec6988a44d99fa5a767487a1"
+    },
+    {
+      "path": "independent_inputs/metadata/S5_640_azi/Surface_Cells.ascii",
+      "bytes": 273920,
+      "sha256": "262510c366d417d40eb185b237e6795a473128571940b9a0e773d36db79e6bde"
+    },
+    {
+      "path": "independent_inputs/metadata/S6_1024_azi/Radial_Cells.ascii",
+      "bytes": 15300,
+      "sha256": "a7e209c01536929a0ac3257edd6993df49e7dcefae8a6d8b60c1f36deb71b42c"
+    },
+    {
+      "path": "independent_inputs/metadata/S6_1024_azi/Simulation_Parameters.ascii",
+      "bytes": 1443,
+      "sha256": "2109e2ee3cacb8d75b7990ece2f284b0b1f4f45748738a11727a9b17ab4df9d9"
+    },
+    {
+      "path": "independent_inputs/metadata/S6_1024_azi/Surface_Cells.ascii",
+      "bytes": 438272,
+      "sha256": "0ae873e803b3b127212887c5aa7522dbdbe54186d82cd78c075d9ed7c4438d5e"
+    },
+    {
+      "path": "uncertainty/saved_outputs/2dfft_robustness_comparison.png",
+      "bytes": 203890,
+      "sha256": "48922ccbe1c738e6968ea8bdf1c952022974e8e51946f928297d767e32632919"
+    },
+    {
+      "path": "uncertainty/saved_outputs/synthetic_phase_lag_ablation.png",
+      "bytes": 617605,
+      "sha256": "a4c4d410efc5eb419380c822b1d78d8598b1b0583ecc3d78acbef4697b2eac28"
+    },
+    {
+      "path": "uncertainty/saved_outputs/synthetic_phase_lag_ablation_full.log",
+      "bytes": 2552,
+      "sha256": "9f51184c7b13e97c630f64b9ba7e21d57cab0cb0c8f60bf8c9d252fd7f37ed52"
+    },
+    {
+      "path": "uncertainty/saved_outputs/synthetic_phase_lag_ablation_results.npz",
+      "bytes": 77810,
+      "sha256": "9092045dd4a373d1c7f87113528ffadc505ac3b9c2abc49e0d07e1fa740c5347"
+    },
+    {
+      "path": "uncertainty/saved_outputs/synthetic_phase_lag_validation.png",
+      "bytes": 179895,
+      "sha256": "ff4669abe249d25817b257c4cf568af8e4cc01034308327fa3a465c453cac35e"
+    },
+    {
+      "path": "uncertainty/data/Results_20240722_041906.318/growth_peak_data_511azi_macro_grids_data.pkl",
+      "bytes": 366385,
+      "sha256": "d462a156d56a00e8f85cd127ff209de40c9b28507904e9c31efd5ee524916ba8"
+    },
+    {
+      "path": "uncertainty/data/Results_20240722_041906.318/macro_Kinetic Temperature.npy",
+      "bytes": 12124288,
+      "sha256": "0c77374c097a6bfcf6d5de4c090b945b17e5457e02618cc21663a0f719d18008"
+    },
+    {
+      "path": "uncertainty/data/Results_20240722_041906.318/macro_Number Density.npy",
+      "bytes": 12124288,
+      "sha256": "0d69329c5c21fcb6456c73443d1c4ae5952b719e2f94d166f7336e770fb342fc"
+    },
+    {
+      "path": "uncertainty/data/Results_20240722_041906.318/macro_Radial Velocity.npy",
+      "bytes": 12124288,
+      "sha256": "221f5839fcae6e39daaab35fb082271cf0f6e63896ab245dce067899630d5da3"
+    },
+    {
+      "path": "uncertainty/data/Results_20240722_041906.318/Info/Grid.ascii",
+      "bytes": 353280,
+      "sha256": "2fd0084fbe01b3a7b6b01909af5633f185924655c6a6fc888534c46ce7601414"
+    },
+    {
+      "path": "uncertainty/data/Results_20240722_041906.318/Info/Radial_Cells.ascii",
+      "bytes": 204,
+      "sha256": "469d8be57d9af3c3277204b35967491c9e7e384eef288402667eaf6b2c30de66"
+    },
+    {
+      "path": "uncertainty/data/Results_20240722_041906.318/Info/Simulation_Parameters.ascii",
+      "bytes": 1443,
+      "sha256": "2109e2ee3cacb8d75b7990ece2f284b0b1f4f45748738a11727a9b17ab4df9d9"
+    },
+    {
+      "path": "uncertainty/saved_outputs/horizontal_phase_lag_figures/s6_baseline_crosscheck.png",
+      "bytes": 385472,
+      "sha256": "76eec5944d8f5ba5e1973277289f0c0a598176831b0017eb45174bb043b66c47"
+    },
+    {
+      "path": "uncertainty/saved_outputs/horizontal_phase_lag_figures/s6_max_distance_sweep.pdf",
+      "bytes": 37083,
+      "sha256": "0fb2f9f857a98e3061289680f3d8bef1195a7fc2b19217aff88415527de050a2"
+    },
+    {
+      "path": "uncertainty/saved_outputs/horizontal_phase_lag_figures/s6_max_distance_sweep.png",
+      "bytes": 271577,
+      "sha256": "cdd7cbf23378707cf1901dcf7226562ff2df030e2acd743c1f555a2d1e80f017"
+    },
+    {
+      "path": "uncertainty/saved_outputs/horizontal_phase_lag_figures/s6_max_distance_sweep_minimal.pdf",
+      "bytes": 34724,
+      "sha256": "067ff77ad882bc81a77ee317223477353844ad53a580616af2165564c95de0e9"
+    },
+    {
+      "path": "uncertainty/saved_outputs/horizontal_phase_lag_figures/s6_max_distance_sweep_minimal.png",
+      "bytes": 233464,
+      "sha256": "97dec752f11ddeac30b6ba8ba801ab7ab4b8554a41dd63a3a3cb03682d3d9d48"
+    },
+    {
+      "path": "uncertainty/saved_outputs/horizontal_phase_lag_figures/s6_max_distance_sweep_results.npz",
+      "bytes": 5302,
+      "sha256": "0751b0fbb5e305c05a44e5ef0c2b5e140ea878d883b29dd4de50d9d7c5891f00"
+    },
+    {
+      "path": "uncertainty/saved_outputs/manuscript_review/s6_reviewer_facts.json",
+      "bytes": 9137,
+      "sha256": "49e6ad206b353379ee55fe022321180645295532fd0c13f013a8472eed055f4e"
+    },
+    {
+      "path": "uncertainty/saved_outputs/reruns_2026-12-07/s6_baseline_crosscheck.log",
+      "bytes": 3866,
+      "sha256": "fbb9264e6a3d33c61be63400d5f5d6a07374e7cf27d84241db2192b993cae9d5"
+    },
+    {
+      "path": "uncertainty/saved_outputs/reruns_2026-12-07/s6_variant_checks.log",
+      "bytes": 1035,
+      "sha256": "9721f2dd3e5c731a9b8730c9d5d6f56d59b080781d54406c825da13ea234360a"
+    },
+    {
+      "path": "uncertainty/saved_outputs/reruns_2026-12-07/synthetic_colored_noise_check.log",
+      "bytes": 734,
+      "sha256": "8fa095e01c767b8c24456f1844f0c170e24878e92fb55cbd4344bf1fb11877e6"
+    },
+    {
+      "path": "uncertainty/saved_outputs/reruns_2026-12-07/synthetic_phase_lag_validation.log",
+      "bytes": 1760,
+      "sha256": "62fcee7e1fa0e13cd39fe469218b8392a8bea2c778589f49d42505527923d200"
+    },
+    {
+      "path": "uncertainty/saved_outputs/synthetic_method_comparison_figures/coverage_by_scenario.png",
+      "bytes": 53292,
+      "sha256": "4a0360487409bc408f8ed789f7ad731c120a7774ca05f8d43e2b4901d8a270a8"
+    },
+    {
+      "path": "uncertainty/saved_outputs/synthetic_method_comparison_figures/full_run_log.txt",
+      "bytes": 5825,
+      "sha256": "d3cc8fff8625a29a43dbd57cdba255ea44ccb4fd1d6019a39a3f624a345e1567"
+    },
+    {
+      "path": "uncertainty/saved_outputs/synthetic_method_comparison_figures/results_scenario_A_350.npz",
+      "bytes": 6051,
+      "sha256": "3fd4027c47b88e8b659fa8c020f25156ba18bd4cdd226eefa3c2eed4bb535655"
+    },
+    {
+      "path": "uncertainty/saved_outputs/synthetic_method_comparison_figures/results_scenario_A_460.npz",
+      "bytes": 6107,
+      "sha256": "a8375f59f858146301d81137bb0dae519bfcb693f369fc1c93a5e8c56087df9a"
+    },
+    {
+      "path": "uncertainty/saved_outputs/synthetic_method_comparison_figures/results_scenario_A_650.npz",
+      "bytes": 6066,
+      "sha256": "f745d0884696213871a7e033136f76ec335ef56bb6884a4e37ac5e99dfa2c8cb"
+    },
+    {
+      "path": "uncertainty/saved_outputs/synthetic_method_comparison_figures/results_scenario_B_350.npz",
+      "bytes": 6071,
+      "sha256": "36eb6958673ddcedcd9d2521c55c76ed4587d2130851d535e02bd1e37bb68ee5"
+    },
+    {
+      "path": "uncertainty/saved_outputs/synthetic_method_comparison_figures/results_scenario_B_460.npz",
+      "bytes": 6136,
+      "sha256": "1d7d5c82ce32d2a8d09c67c7b78c272e2dc5804ad08c1d120697dccb0ef5ab1c"
+    },
+    {
+      "path": "uncertainty/saved_outputs/synthetic_method_comparison_figures/results_scenario_B_650.npz",
+      "bytes": 6160,
+      "sha256": "26cee19fdb1010559b4629e086318a0c682ded2e975815209362f678b777f5d0"
+    },
+    {
+      "path": "uncertainty/saved_outputs/synthetic_method_comparison_figures/results_scenario_C_460.npz",
+      "bytes": 6149,
+      "sha256": "f52aaabc1081d4682eb51029c4a7ae3a6f872618b6faab24c9353e31c2edcc19"
+    },
+    {
+      "path": "uncertainty/saved_outputs/synthetic_method_comparison_figures/results_scenario_D_nan.npz",
+      "bytes": 6100,
+      "sha256": "79c4b1dcc0d21f33fc76e032e0cae33982d15de6986e7e3a5d8a8ceccec97d13"
+    },
+    {
+      "path": "uncertainty/saved_outputs/synthetic_method_comparison_figures/results_scenario_E_460.npz",
+      "bytes": 6138,
+      "sha256": "602d49de21d67ef69d9f5240a45248c4c1f7218f1c2dd257ee73cd9fa8ddaae3"
+    },
+    {
+      "path": "uncertainty/saved_outputs/synthetic_method_comparison_figures/scenarios_AB_recovery.png",
+      "bytes": 104927,
+      "sha256": "c769180f81ce098e5111b958b8909e80e2073b95e258d15201c8ccd01669d740"
+    },
+    {
+      "path": "uncertainty/saved_outputs/synthetic_method_comparison_figures/scenarios_CDE_distributions.png",
+      "bytes": 156770,
+      "sha256": "cc57c60acc8b99ff03393a9c6a8aca00432d7cf0002b51ff41e1b024dd4946bf"
+    },
+    {
+      "path": "uncertainty_imposed/data/Results_20240722_041906.318/growth_peak_data_511azi_macro_grids_data.pkl",
+      "bytes": 366385,
+      "sha256": "d462a156d56a00e8f85cd127ff209de40c9b28507904e9c31efd5ee524916ba8"
+    },
+    {
+      "path": "uncertainty_imposed/data/Results_20240722_041906.318/macro_Kinetic Temperature.npy",
+      "bytes": 12124288,
+      "sha256": "0c77374c097a6bfcf6d5de4c090b945b17e5457e02618cc21663a0f719d18008"
+    },
+    {
+      "path": "uncertainty_imposed/data/Results_20240722_041906.318/macro_Number Density.npy",
+      "bytes": 12124288,
+      "sha256": "0d69329c5c21fcb6456c73443d1c4ae5952b719e2f94d166f7336e770fb342fc"
+    },
+    {
+      "path": "uncertainty_imposed/data/Results_20240722_041906.318/macro_Radial Velocity.npy",
+      "bytes": 12124288,
+      "sha256": "221f5839fcae6e39daaab35fb082271cf0f6e63896ab245dce067899630d5da3"
+    },
+    {
+      "path": "uncertainty_imposed/data/Results_20240722_041906.318/Info/Grid.ascii",
+      "bytes": 353280,
+      "sha256": "2fd0084fbe01b3a7b6b01909af5633f185924655c6a6fc888534c46ce7601414"
+    },
+    {
+      "path": "uncertainty_imposed/data/Results_20240722_041906.318/Info/Radial_Cells.ascii",
+      "bytes": 204,
+      "sha256": "469d8be57d9af3c3277204b35967491c9e7e384eef288402667eaf6b2c30de66"
+    },
+    {
+      "path": "uncertainty_imposed/data/Results_20240722_041906.318/Info/Simulation_Parameters.ascii",
+      "bytes": 1443,
+      "sha256": "2109e2ee3cacb8d75b7990ece2f284b0b1f4f45748738a11727a9b17ab4df9d9"
+    }
+  ]
+}

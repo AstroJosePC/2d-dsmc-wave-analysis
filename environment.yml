@@ -12,3 +12,6 @@ dependencies:
   - xarray
   - netcdf4
   - pyarrow
+  - pymupdf=2.2
+  - pillow=12.3
+  - pyyaml=6.0

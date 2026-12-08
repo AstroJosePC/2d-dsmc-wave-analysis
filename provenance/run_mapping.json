@@ -1,0 +1,490 @@
+{
+  "note": "Inventory is reconstructed from time-averaged density*cell-volume/particle-weight over17pre-forcing outputs, not a newly measured instantaneous particle-count diagnostic. S1\u2013S3 are10-member mean fields.",
+  "runs": [
+    {
+      "run": "P26",
+      "input_folder": "P26",
+      "run_provenance_text": "run P26 (P26)\ndescription: 1D radial reference (P26): one azimuthal cell, 80 radial cells, 100-700 km, 5 forcing periods\nsolver output folder: Results_20250326_133319.916\n\ndensity_data.npy: float64, shape (723, 80, 1), sha256 f1c09efcd4069433857c13de50132b0add2c7bc7cf40449fa83bee4d22d2d755\ntemperature_data.npy: float64, shape (723, 80, 1), sha256 a9de7d4b025f0ee098bcf0a690ff45c0bf32138ac345a975761bde9b896bdc60\ntime_stamps.npy: 723 outputs, 14.731-10650.796 s\nforced_columns.txt: 1 column(s), 0-0\nInfo/: the solver's grid and parameter files, unchanged\n",
+      "density_shape": [
+        723,
+        80,
+        1
+      ],
+      "time_start_s": 14.731391274718083,
+      "time_end_s": 10650.795891634074,
+      "cadence_s": 14.7313912747004,
+      "forcing_onset_s": 6011.2915235614455,
+      "forcing_end_s": 9318.292446185316,
+      "period_imposed_s": 661.3879270715354,
+      "forcing_amplitude": 0.25,
+      "background_start_index": 391,
+      "background_end_index_inclusive": 407,
+      "background_time_start_s": 5774.705379685772,
+      "background_time_end_s": 6010.407640080964,
+      "latitudinal_band_deg": 180.0,
+      "particle_weight_molecules_per_particle": 2.245629205609951e+28,
+      "estimated_mean_particle_inventory_from_nV_over_weight": 2852310.950328959,
+      "forced_width_deg": null,
+      "files": [
+        {
+          "name": "density_data.npy",
+          "bytes": 462848,
+          "sha256": "f1c09efcd4069433857c13de50132b0add2c7bc7cf40449fa83bee4d22d2d755"
+        },
+        {
+          "name": "temperature_data.npy",
+          "bytes": 462848,
+          "sha256": "a9de7d4b025f0ee098bcf0a690ff45c0bf32138ac345a975761bde9b896bdc60"
+        },
+        {
+          "name": "time_stamps.npy",
+          "bytes": 5912,
+          "sha256": "f2abb10c3e2aca76e8129b441272a4d4bfde52ab6f1e11f8b19aaa18502ed541"
+        },
+        {
+          "name": "forced_columns.txt",
+          "bytes": 51,
+          "sha256": "535d989648ff5c026194cb89f0247412bed6b1013538010f8092708784e95c8d"
+        },
+        {
+          "name": "Info/Simulation_Parameters.ascii",
+          "bytes": 1493,
+          "sha256": "438f14d4a4724af348597f9d86c4743d33af6e9e22f3e3eec4c4c79ae0c5cc30"
+        },
+        {
+          "name": "Info/Grid.ascii",
+          "bytes": 27600,
+          "sha256": "94321c36b4a19566bb7ed2f71e04758a3bef4757ab5dbc396f8b0dd078610cb0"
+        },
+        {
+          "name": "PROVENANCE.txt",
+          "bytes": 556,
+          "sha256": "dea29b605d505a88d52e92ea0fc8beddce243564821d9dfb33a481eba57ba4b6"
+        }
+      ],
+      "analysis_code": "analysis/helper_funcs.py; figures/*.py; workflows/reproduce.py",
+      "manuscript_outputs": [
+        "Figure3/Table2 growth/thermal (S6/P26 plus digitized T23)",
+        "Figure4/Table3/SI TableS3 lock-in (S2\u2013S6)",
+        "Figures5\u20136/Table4 phase",
+        "Figure7/SI FigureS2 growth-resolution"
+      ]
+    },
+    {
+      "run": "S1",
+      "input_folder": "S1_128_azi",
+      "run_provenance_text": "run S1 (S1_128_azi)\ndescription: 128 azimuthal cells; mean of 10 independent members (730 outputs)\nsolver output folder: Results_20240719_003802.440\n\ndensity_data.npy: float64, shape (730, 75, 128), sha256 35ad0ed1e5cf03f63bdc0bdb9a327a3a5d7b16ea3f755df117c4d48a966f5944\ntemperature_data.npy: float64, shape (730, 75, 128), sha256 ea11d30f6c64a7ffad7b847724b175ad105868acf97e5b1a498f3c53edb8ad60\ntime_stamps.npy: 730 outputs, 4907.783-9671.797 s\nforced_columns.txt: 12 column(s), 63-74\nInfo/: the solver's grid and parameter files, unchanged\n",
+      "density_shape": [
+        730,
+        75,
+        128
+      ],
+      "time_start_s": 4907.783244734279,
+      "time_end_s": 9671.79654089056,
+      "cadence_s": 6.534997662765818,
+      "forcing_onset_s": 5018.878204998374,
+      "forcing_end_s": 8325.97912221384,
+      "period_imposed_s": 661.3879270715354,
+      "forcing_amplitude": 0.25,
+      "background_start_index": 0,
+      "background_end_index_inclusive": 16,
+      "background_time_start_s": 4907.783244734279,
+      "background_time_end_s": 5012.343207338532,
+      "latitudinal_band_deg": 5.624999999999986,
+      "particle_weight_molecules_per_particle": 1.1456355425872248e+26,
+      "estimated_mean_particle_inventory_from_nV_over_weight": 27110340.56950796,
+      "forced_width_deg": 33.75,
+      "files": [
+        {
+          "name": "density_data.npy",
+          "bytes": 56064128,
+          "sha256": "35ad0ed1e5cf03f63bdc0bdb9a327a3a5d7b16ea3f755df117c4d48a966f5944"
+        },
+        {
+          "name": "temperature_data.npy",
+          "bytes": 56064128,
+          "sha256": "ea11d30f6c64a7ffad7b847724b175ad105868acf97e5b1a498f3c53edb8ad60"
+        },
+        {
+          "name": "time_stamps.npy",
+          "bytes": 5968,
+          "sha256": "65845ca19bce771bb37d8dae32916e8c4f9800c974475c3f065361a561086690"
+        },
+        {
+          "name": "forced_columns.txt",
+          "bytes": 87,
+          "sha256": "213e0291a64cdd84aa46a021293c7bea8c65c7e24727e195dca04c065c67ce8a"
+        },
+        {
+          "name": "Info/Simulation_Parameters.ascii",
+          "bytes": 1443,
+          "sha256": "4068d21b6349a7d04a219d41f3be91167b7ae15b92f3a57dbbf45f2ed1f05b32"
+        },
+        {
+          "name": "Info/Grid.ascii",
+          "bytes": 3312000,
+          "sha256": "b4418b289eeb2432a0bbea07e99596ef72508bef1e0c670a622d14a1ca4b24fc"
+        },
+        {
+          "name": "PROVENANCE.txt",
+          "bytes": 542,
+          "sha256": "ea35e4395fe8fc0bd9f92a05f09d615dfa65e4649561f0ebe8807eef8e5d535b"
+        }
+      ],
+      "analysis_code": "analysis/helper_funcs.py; figures/*.py; workflows/reproduce.py",
+      "manuscript_outputs": [
+        "Figure3/Table2 growth/thermal (S6/P26 plus digitized T23)",
+        "Figure4/Table3/SI TableS3 lock-in (S2\u2013S6)",
+        "Figures5\u20136/Table4 phase",
+        "Figure7/SI FigureS2 growth-resolution"
+      ]
+    },
+    {
+      "run": "S2",
+      "input_folder": "S2_256_azi",
+      "run_provenance_text": "run S2 (S2_256_azi)\ndescription: 256 azimuthal cells; mean of 10 independent members (730 outputs)\nsolver output folder: Results_20240719_025013.785\n\ndensity_data.npy: float64, shape (730, 75, 256), sha256 df4143519793eafac6a2cbf96075b4de39e4b83264538f82757ef777493208d2\ntemperature_data.npy: float64, shape (730, 75, 256), sha256 c7d2a71cf9de38ee6c0ee7565a1306e9aa00980deaf03f1bc8ff7627b5f50ffa\ntime_stamps.npy: 730 outputs, 4907.783-9671.797 s\nforced_columns.txt: 23 column(s), 127-149\nInfo/: the solver's grid and parameter files, unchanged\n",
+      "density_shape": [
+        730,
+        75,
+        256
+      ],
+      "time_start_s": 4907.783244734279,
+      "time_end_s": 9671.79654089056,
+      "cadence_s": 6.534997662765818,
+      "forcing_onset_s": 5018.878204998374,
+      "forcing_end_s": 8325.97912221384,
+      "period_imposed_s": 661.3879270715354,
+      "forcing_amplitude": 0.25,
+      "background_start_index": 0,
+      "background_end_index_inclusive": 16,
+      "background_time_start_s": 4907.783244734279,
+      "background_time_end_s": 5012.343207338532,
+      "latitudinal_band_deg": 2.812500000000014,
+      "particle_weight_molecules_per_particle": 2.864951726364327e+25,
+      "estimated_mean_particle_inventory_from_nV_over_weight": 54223296.37813121,
+      "forced_width_deg": 32.34375,
+      "files": [
+        {
+          "name": "density_data.npy",
+          "bytes": 112128128,
+          "sha256": "df4143519793eafac6a2cbf96075b4de39e4b83264538f82757ef777493208d2"
+        },
+        {
+          "name": "temperature_data.npy",
+          "bytes": 112128128,
+          "sha256": "c7d2a71cf9de38ee6c0ee7565a1306e9aa00980deaf03f1bc8ff7627b5f50ffa"
+        },
+        {
+          "name": "time_stamps.npy",
+          "bytes": 5968,
+          "sha256": "65845ca19bce771bb37d8dae32916e8c4f9800c974475c3f065361a561086690"
+        },
+        {
+          "name": "forced_columns.txt",
+          "bytes": 145,
+          "sha256": "400ee7498be6ddebb3d5c1c91197de1f0c64572f1d694e4edffab0713392a9ef"
+        },
+        {
+          "name": "Info/Simulation_Parameters.ascii",
+          "bytes": 1443,
+          "sha256": "1687e62f6a560fb0d332c21b3e11679857834804018c77d8af7eacb1c3e6cf38"
+        },
+        {
+          "name": "Info/Grid.ascii",
+          "bytes": 6624000,
+          "sha256": "022d465cd769e0c42632c3a68da95ad63b347546968ef6acece728643d825b8a"
+        },
+        {
+          "name": "PROVENANCE.txt",
+          "bytes": 544,
+          "sha256": "914572e49945da088ce402b8eb3db3f72a9d2be33240fbaf4c21524055bcf241"
+        }
+      ],
+      "analysis_code": "analysis/helper_funcs.py; figures/*.py; workflows/reproduce.py",
+      "manuscript_outputs": [
+        "Figure3/Table2 growth/thermal (S6/P26 plus digitized T23)",
+        "Figure4/Table3/SI TableS3 lock-in (S2\u2013S6)",
+        "Figures5\u20136/Table4 phase",
+        "Figure7/SI FigureS2 growth-resolution"
+      ]
+    },
+    {
+      "run": "S3",
+      "input_folder": "S3_384_azi",
+      "run_provenance_text": "run S3 (S3_384_azi)\ndescription: 384 azimuthal cells; mean of 10 independent members (730 outputs)\nsolver output folder: Results_20240719_025200.987\n\ndensity_data.npy: float64, shape (730, 75, 384), sha256 f017dc6adc06873db2a08ac9a1abb36a96d02823a059127e250102539c568c6a\ntemperature_data.npy: float64, shape (730, 75, 384), sha256 37abdef9687d06a4b2b020162f3ba1ceedfb37a78de50ed6a766a2124e5b0e64\ntime_stamps.npy: 730 outputs, 4907.783-9671.797 s\nforced_columns.txt: 34 column(s), 191-224\nInfo/: the solver's grid and parameter files, unchanged\n",
+      "density_shape": [
+        730,
+        75,
+        384
+      ],
+      "time_start_s": 4907.783244734279,
+      "time_end_s": 9671.79654089056,
+      "cadence_s": 6.534997662765818,
+      "forcing_onset_s": 5018.878204998374,
+      "forcing_end_s": 8325.97912221384,
+      "period_imposed_s": 661.3879270715354,
+      "forcing_amplitude": 0.25,
+      "background_start_index": 0,
+      "background_end_index_inclusive": 16,
+      "background_time_start_s": 4907.783244734279,
+      "background_time_end_s": 5012.343207338532,
+      "latitudinal_band_deg": 1.8749999999999858,
+      "particle_weight_molecules_per_particle": 1.273382904088626e+25,
+      "estimated_mean_particle_inventory_from_nV_over_weight": 81340369.86139801,
+      "forced_width_deg": 31.875,
+      "files": [
+        {
+          "name": "density_data.npy",
+          "bytes": 168192128,
+          "sha256": "f017dc6adc06873db2a08ac9a1abb36a96d02823a059127e250102539c568c6a"
+        },
+        {
+          "name": "temperature_data.npy",
+          "bytes": 168192128,
+          "sha256": "37abdef9687d06a4b2b020162f3ba1ceedfb37a78de50ed6a766a2124e5b0e64"
+        },
+        {
+          "name": "time_stamps.npy",
+          "bytes": 5968,
+          "sha256": "65845ca19bce771bb37d8dae32916e8c4f9800c974475c3f065361a561086690"
+        },
+        {
+          "name": "forced_columns.txt",
+          "bytes": 189,
+          "sha256": "f54aa40064c51863598af8edb35eac3d78ae177125c629a510995a7f50499ac6"
+        },
+        {
+          "name": "Info/Simulation_Parameters.ascii",
+          "bytes": 1443,
+          "sha256": "8e98ef449bafaae8076712bcb2668699513fa9a0732c43d84306f15c790cc376"
+        },
+        {
+          "name": "Info/Grid.ascii",
+          "bytes": 9936000,
+          "sha256": "173b815bc83e56015ffb3a22d5d7c6c056161c3776f9c90ebf5669d4d25c742d"
+        },
+        {
+          "name": "PROVENANCE.txt",
+          "bytes": 544,
+          "sha256": "1699cde938ab683f9053835d3c4870a3ebbff76e69eb0112f0cc8417014a832f"
+        }
+      ],
+      "analysis_code": "analysis/helper_funcs.py; figures/*.py; workflows/reproduce.py",
+      "manuscript_outputs": [
+        "Figure3/Table2 growth/thermal (S6/P26 plus digitized T23)",
+        "Figure4/Table3/SI TableS3 lock-in (S2\u2013S6)",
+        "Figures5\u20136/Table4 phase",
+        "Figure7/SI FigureS2 growth-resolution"
+      ]
+    },
+    {
+      "run": "S4",
+      "input_folder": "S4_512_azi",
+      "run_provenance_text": "run S4 (S4_512_azi)\ndescription: 512 azimuthal cells; 2024 run (forcing band +-half a cell around the forced columns, particle weight 1.43e24)\nsolver output folder: Results_20240722_034301.982\n\ndensity_data.npy: float64, shape (1480, 75, 512), sha256 4704a20ac432f259dfdc3634a7bca684fbafef30bb26a8000a39ef36947ab9ee\ntemperature_data.npy: float64, shape (1480, 75, 512), sha256 9c010af35f99e1ccb6a2ba6199340b08da4fe354388ede300d977f24460f84e7\ntime_stamps.npy: 1480 outputs, 6.535-9671.797 s\nforced_columns.txt: 44 column(s), 255-298\nInfo/: the solver's grid and parameter files, unchanged\n",
+      "density_shape": [
+        1480,
+        75,
+        512
+      ],
+      "time_start_s": 6.534997662758302,
+      "time_end_s": 9671.79654089056,
+      "cadence_s": 6.534997662765818,
+      "forcing_onset_s": 5018.878204998374,
+      "forcing_end_s": 8325.97912221384,
+      "period_imposed_s": 661.3879270715354,
+      "forcing_amplitude": 0.25,
+      "background_start_index": 750,
+      "background_end_index_inclusive": 766,
+      "background_time_start_s": 4907.783244734279,
+      "background_time_end_s": 5012.343207338532,
+      "latitudinal_band_deg": 1.40625,
+      "particle_weight_molecules_per_particle": 1.432583734102606e+24,
+      "estimated_mean_particle_inventory_from_nV_over_weight": 542284505.5920395,
+      "forced_width_deg": 30.9375,
+      "files": [
+        {
+          "name": "density_data.npy",
+          "bytes": 454656128,
+          "sha256": "4704a20ac432f259dfdc3634a7bca684fbafef30bb26a8000a39ef36947ab9ee"
+        },
+        {
+          "name": "temperature_data.npy",
+          "bytes": 454656128,
+          "sha256": "9c010af35f99e1ccb6a2ba6199340b08da4fe354388ede300d977f24460f84e7"
+        },
+        {
+          "name": "time_stamps.npy",
+          "bytes": 11968,
+          "sha256": "fed02fbe099a0e4826b850e46e1d07a8a417d45768a9407541e7327d5190c7c1"
+        },
+        {
+          "name": "forced_columns.txt",
+          "bytes": 229,
+          "sha256": "d8c09babb37fd6ab79869b3d9addc43d244c3d928875e0089097287b9b0bcc68"
+        },
+        {
+          "name": "Info/Simulation_Parameters.ascii",
+          "bytes": 1443,
+          "sha256": "06b5c56fdbbc090ee95155588196f70bf3f3768ece3f856df287b1fc80323cf4"
+        },
+        {
+          "name": "Info/Grid.ascii",
+          "bytes": 13248000,
+          "sha256": "7a04d88746d2d7a9a6b7da1f29ea85bc9004774da19d6125c8264661ef88f798"
+        },
+        {
+          "name": "PROVENANCE.txt",
+          "bytes": 588,
+          "sha256": "3fcaec1e8c785347961793fc84e61c2d756f0065230b1eff77dcec9b4023a646"
+        }
+      ],
+      "analysis_code": "analysis/helper_funcs.py; figures/*.py; workflows/reproduce.py",
+      "manuscript_outputs": [
+        "Figure3/Table2 growth/thermal (S6/P26 plus digitized T23)",
+        "Figure4/Table3/SI TableS3 lock-in (S2\u2013S6)",
+        "Figures5\u20136/Table4 phase",
+        "Figure7/SI FigureS2 growth-resolution"
+      ]
+    },
+    {
+      "run": "S5",
+      "input_folder": "S5_640_azi",
+      "run_provenance_text": "run S5 (S5_640_azi)\ndescription: 640 azimuthal cells\nsolver output folder: Results_20240722_040346.456\n\ndensity_data.npy: float64, shape (1480, 75, 640), sha256 504953d4e3a2aee0c0ba567bd9ec0e9cac9ff95905aaa5079faa64fbace973c4\ntemperature_data.npy: float64, shape (1480, 75, 640), sha256 a8fd4dc75bdeb94abf6d1e2e03a55322bf8c7cc895d659d3dc4eed0508d68e2c\ntime_stamps.npy: 1480 outputs, 6.535-9671.797 s\nforced_columns.txt: 55 column(s), 319-373\nInfo/: the solver's grid and parameter files, unchanged\n",
+      "density_shape": [
+        1480,
+        75,
+        640
+      ],
+      "time_start_s": 6.534997662758302,
+      "time_end_s": 9671.79654089056,
+      "cadence_s": 6.534997662765818,
+      "forcing_onset_s": 5018.878204998374,
+      "forcing_end_s": 8325.97912221384,
+      "period_imposed_s": 661.3879270715354,
+      "forcing_amplitude": 0.25,
+      "background_start_index": 750,
+      "background_end_index_inclusive": 766,
+      "background_time_start_s": 4907.783244734279,
+      "background_time_end_s": 5012.343207338532,
+      "latitudinal_band_deg": 1.125,
+      "particle_weight_molecules_per_particle": 9.16861874521972e+23,
+      "estimated_mean_particle_inventory_from_nV_over_weight": 677888977.2984707,
+      "forced_width_deg": 30.9375,
+      "files": [
+        {
+          "name": "density_data.npy",
+          "bytes": 568320128,
+          "sha256": "504953d4e3a2aee0c0ba567bd9ec0e9cac9ff95905aaa5079faa64fbace973c4"
+        },
+        {
+          "name": "temperature_data.npy",
+          "bytes": 568320128,
+          "sha256": "a8fd4dc75bdeb94abf6d1e2e03a55322bf8c7cc895d659d3dc4eed0508d68e2c"
+        },
+        {
+          "name": "time_stamps.npy",
+          "bytes": 11968,
+          "sha256": "fed02fbe099a0e4826b850e46e1d07a8a417d45768a9407541e7327d5190c7c1"
+        },
+        {
+          "name": "forced_columns.txt",
+          "bytes": 273,
+          "sha256": "4c5b2e7499727793348b653afd87855cd2bb9a6f8393005b543691581ab1acda"
+        },
+        {
+          "name": "Info/Simulation_Parameters.ascii",
+          "bytes": 1443,
+          "sha256": "b6d305bc8dfbe98c6d0190765a7db22511ea2367ec6988a44d99fa5a767487a1"
+        },
+        {
+          "name": "Info/Grid.ascii",
+          "bytes": 16560000,
+          "sha256": "effb62ce0aaf34a596587a04c9cef5575013d0787de8b5d2657d46c4e9c56ec2"
+        },
+        {
+          "name": "PROVENANCE.txt",
+          "bytes": 498,
+          "sha256": "e4b4199b8da0f427a036d0beb0d6347f2a6f8a64578c64499ac1d435745e786a"
+        }
+      ],
+      "analysis_code": "analysis/helper_funcs.py; figures/*.py; workflows/reproduce.py",
+      "manuscript_outputs": [
+        "Figure3/Table2 growth/thermal (S6/P26 plus digitized T23)",
+        "Figure4/Table3/SI TableS3 lock-in (S2\u2013S6)",
+        "Figures5\u20136/Table4 phase",
+        "Figure7/SI FigureS2 growth-resolution"
+      ]
+    },
+    {
+      "run": "S6",
+      "input_folder": "S6_1024_azi",
+      "run_provenance_text": "run S6 (S6_1024_azi)\ndescription: 1024 azimuthal cells, reference grid\nsolver output folder: Results_20240722_041906.318\n\ndensity_data.npy: float64, shape (1480, 75, 1024), sha256 450d7dcb63ba8853690df078be9b3d0b79d171081e89efe0e0218c87a37f8cac\ntemperature_data.npy: float64, shape (1480, 75, 1024), sha256 0e4245830c550b710c5f39448f02cadbe3fc8e817968e32f3779fe2340d8b6e7\ntime_stamps.npy: 1480 outputs, 6.535-9671.797 s\nforced_columns.txt: 88 column(s), 511-598\npreforcing_fields.npz: outputs 750-766 (4907.8-5012.3 s), fields mean_free_path, thermal_vel, scale_height, knudsen, temp_trans, number_particles; sha256 10cd1e76c7c0ed9ed031e8e6ffca82a40685de5942b81ba8fb937c30b99a14c0\nInfo/: the solver's grid and parameter files, unchanged\n",
+      "density_shape": [
+        1480,
+        75,
+        1024
+      ],
+      "time_start_s": 6.534997662758299,
+      "time_end_s": 9671.796540882282,
+      "cadence_s": 6.534997662758542,
+      "forcing_onset_s": 5018.878204998374,
+      "forcing_end_s": 8325.97912221384,
+      "period_imposed_s": 661.3879270715354,
+      "forcing_amplitude": 0.25,
+      "background_start_index": 750,
+      "background_end_index_inclusive": 766,
+      "background_time_start_s": 4907.783244731482,
+      "background_time_end_s": 5012.343207335615,
+      "latitudinal_band_deg": 0.703125,
+      "particle_weight_molecules_per_particle": 3.581526756485562e+23,
+      "estimated_mean_particle_inventory_from_nV_over_weight": 1084569057.4016516,
+      "forced_width_deg": 30.9375,
+      "files": [
+        {
+          "name": "density_data.npy",
+          "bytes": 909312128,
+          "sha256": "450d7dcb63ba8853690df078be9b3d0b79d171081e89efe0e0218c87a37f8cac"
+        },
+        {
+          "name": "temperature_data.npy",
+          "bytes": 909312128,
+          "sha256": "0e4245830c550b710c5f39448f02cadbe3fc8e817968e32f3779fe2340d8b6e7"
+        },
+        {
+          "name": "time_stamps.npy",
+          "bytes": 11968,
+          "sha256": "b4933fece4ce4629389534dd9b498e3dcd1b8339fbfef9acc2d752f5f18a0f83"
+        },
+        {
+          "name": "forced_columns.txt",
+          "bytes": 405,
+          "sha256": "92f3fb995cdd0c076f2fa3472ee2c1aeac47036e59aba68b64e5010bc9ba43d6"
+        },
+        {
+          "name": "Info/Simulation_Parameters.ascii",
+          "bytes": 1443,
+          "sha256": "2109e2ee3cacb8d75b7990ece2f284b0b1f4f45748738a11727a9b17ab4df9d9"
+        },
+        {
+          "name": "Info/Grid.ascii",
+          "bytes": 26496000,
+          "sha256": "9b0804f65fecbe616a1a51077cdbc53cf84cc4259e914bed0398f85d1d9a6d1a"
+        },
+        {
+          "name": "PROVENANCE.txt",
+          "bytes": 737,
+          "sha256": "908d906788baedffd3552864f9a68653cb522aa45e4fb368f9d47ad031572a07"
+        }
+      ],
+      "analysis_code": "analysis/helper_funcs.py; figures/*.py; workflows/reproduce.py",
+      "manuscript_outputs": [
+        "Figure3/Table2 growth/thermal (S6/P26 plus digitized T23)",
+        "Figure4/Table3/SI TableS3 lock-in (S2\u2013S6)",
+        "Figures5\u20136/Table4 phase",
+        "Figure7/SI FigureS2 growth-resolution"
+      ],
+      "direct_archived_mean_particle_inventory": 1084569057.349412,
+      "reconstructed_vs_direct_relative_difference": 4.816635978954764e-11
+    }
+  ]
+}

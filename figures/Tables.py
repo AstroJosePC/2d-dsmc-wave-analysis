@@ -18,15 +18,14 @@ import csv
 import numpy as np
 import pandas as pd
 
-from helper_funcs import (DEFAULT_N_BOOT, DEFAULT_SEED, DEFAULT_SNR_CUT, GROWTH_RECIPE, SPHERICAL_1D_ALTITUDES,
-                          SPHERICAL_1D_GROW, T23_SLOPE_K_H, TIAN_FIG3_ALTITUDES, TIAN_FIG3_GROW, attenuation_table,
+from helper_funcs import (DEFAULT_N_BOOT, DEFAULT_SEED, DEFAULT_SNR_CUT, GROWTH_RECIPE, radial_growth_reference, T23_SLOPE_K_H, TIAN_FIG3_ALTITUDES, TIAN_FIG3_GROW, attenuation_table,
                           cached_growth, cached_lockin_reduction, cached_temperature_last_cycle,
                           cached_transport_profiles, centre_and_edge_growth, exponential_growth_slope,
                           fit_inverse_n, gmax_table, group_heating_slopes, heating_slope, last_cycle_profiles,
                           output_dir, run_path)
 
 RUNS = ("P26", "S1", "S2", "S3", "S4", "S5", "S6")
-LAMBDA_H_KM = 450.0  # S6 lambda_h, Section 3.4
+LAMBDA_H_KM = None  # set from primary averaged-edge S6 result below
 EXOBASE_ALT_KM = 230.0
 ATTENUATION_ALTITUDES_KM = (150.0, 230.0, 320.0)
 TABLES = output_dir("tables")
@@ -86,7 +85,8 @@ growth_summary = centre_and_edge_growth(cached_growth("S6", **GROWTH_RECIPE), n_
 temp_s6 = cached_temperature_last_cycle("S6")
 temp_1d = cached_temperature_last_cycle("P26")
 g_tian = exponential_growth_slope(TIAN_FIG3_ALTITUDES, TIAN_FIG3_GROW)
-g_1d = exponential_growth_slope(SPHERICAL_1D_ALTITUDES, SPHERICAL_1D_GROW)
+radial_z, radial_g = radial_growth_reference()
+g_1d = exponential_growth_slope(radial_z, radial_g)
 s6_heat = group_heating_slopes(temp_s6)
 col_1d = int(temp_1d["azimuthal_indices"][0])
 heat_1d = heating_slope(temp_1d["altitudes"], temp_1d["temp_last_cycle"][col_1d])
@@ -165,6 +165,7 @@ print(table3.to_string(index=False, float_format="%.3f"), "\n")
 # --- Table 4 ----------------------------------------------------------------------------------------------------------
 two_d = cfg[cfg["run"] != "P26"].set_index("run")
 lam = pd.read_csv(TABLES / "table_lambda_h_averaged.csv").set_index("run")
+LAMBDA_H_KM = float(lam.loc["S6", "lambda_h_km"])
 s3_230 = s3[s3["target_altitude_km"] == EXOBASE_ALT_KM].set_index("run")
 gmax = gmax_table(last_cycle_profiles()).set_index("Simulation")
 g_inf = float(fit_inverse_n(gmax["N_phi"], gmax["G_max"])[0][0])
@@ -176,7 +177,7 @@ for name, c in two_d.iterrows():
         "run": name, "n_phi": int(c["n_phi"]), "delta0_km": c["cell_width_r0_km"], "delta230_km": c["cell_width_230_km"],
         "cells_per_lambda_h": LAMBDA_H_KM / c["cell_width_r0_km"], "delta0_over_lambda_h": c["cell_width_r0_km"] / LAMBDA_H_KM,
         "lambda_h_averaged_km": lam["lambda_h_km"].get(name, np.nan),
-        "lambda_h_excess_vs_450_pct": 100 * (lam["lambda_h_km"].get(name, np.nan) / LAMBDA_H_KM - 1),
+        "lambda_h_excess_vs_primary_S6_pct": 100 * (lam["lambda_h_km"].get(name, np.nan) / LAMBDA_H_KM - 1),
         "lambda_h_excess_vs_S6_fit_pct": lam["excess_vs_S6_percent"].get(name, np.nan),
         "G_max": g, "G_max_vs_G_inf_pct": 100 * (g / g_inf - 1), "G_inf": g_inf, "L_att_230_km": l_att,
         "sigma_L_att_230_km": s3_230["sigma_L_total_km"].get(name, np.nan) if np.isfinite(l_att) else np.nan,

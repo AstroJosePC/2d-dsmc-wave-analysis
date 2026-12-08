@@ -46,7 +46,7 @@ def to_dataset(name, res):
                                {"units": "wave periods", "long_name": "RMS-aligned phase lag, every scanned column"})
     ds["offset_cells"] = ("column", np.array(res["offsets_cells"]), {"long_name": "Column offset from the wedge centre"})
     ds["offset_km_230"] = ("column", np.array(res["offsets_km"]), {"units": "km", "long_name": "Column offset as arc length at 230 km"})
-    ds["period_s"] = ("column", np.array([r["period"] for r in cols]), {"units": "s", "long_name": "Detected wave period (FFT at 230 km)"})
+    ds["period_s"] = ("column", np.array([r["period"] for r in cols]), {"units": "s", "long_name": "Analysis period (imposed or FFT; see output period mode)"})
     for seg in SEGMENTS:
         lam = np.array([r["wavelengths"][seg] for r in cols], dtype=float)
         ds[f"lambda_{seg}_km"] = ("column", lam[:, 0], {"units": "km", "long_name": f"Vertical wavelength, {seg} segment (1 / ODR slope)"})

@@ -1,0 +1,129 @@
+[
+  {
+    "simulation": "S1_128_azi",
+    "source": "S1_128_azi/Results_20240719_003802.440.tar.xz",
+    "density_shape": [
+      730,
+      75,
+      128
+    ],
+    "Radius": 3389.5,
+    "Particle Weight": 1.1456355425872248e+26,
+    "Time Step": 0.13069995325516598,
+    "Number of Total Simulations Steps": 74000.0,
+    "Start Step of Wave Injection": 38400.0,
+    "End Step of Wave Injection": 63703.0,
+    "Wave Injection Frequency": 0.0095,
+    "Wave Injection Amplitude": 0.25,
+    "Averages Taken Every": 50,
+    "forced_cells": 12,
+    "forcing_start_s": 5018.878204998374,
+    "dt_output_s": 6.534997662758299
+  },
+  {
+    "simulation": "S2_256_azi",
+    "source": "S2_256_azi/Results_20240719_025013.785.tar.xz",
+    "density_shape": [
+      730,
+      75,
+      256
+    ],
+    "Radius": 3389.5,
+    "Particle Weight": 2.864951726364327e+25,
+    "Time Step": 0.13069995325516598,
+    "Number of Total Simulations Steps": 74000.0,
+    "Start Step of Wave Injection": 38400.0,
+    "End Step of Wave Injection": 63703.0,
+    "Wave Injection Frequency": 0.0095,
+    "Wave Injection Amplitude": 0.25,
+    "Averages Taken Every": 50,
+    "forced_cells": 23,
+    "forcing_start_s": 5018.878204998374,
+    "dt_output_s": 6.534997662758299
+  },
+  {
+    "simulation": "S3_384_azi",
+    "source": "S3_384_azi/Results_20240719_025200.987.tar.xz",
+    "density_shape": [
+      730,
+      75,
+      384
+    ],
+    "Radius": 3389.5,
+    "Particle Weight": 1.273382904088626e+25,
+    "Time Step": 0.13069995325516598,
+    "Number of Total Simulations Steps": 74000.0,
+    "Start Step of Wave Injection": 38400.0,
+    "End Step of Wave Injection": 63703.0,
+    "Wave Injection Frequency": 0.0095,
+    "Wave Injection Amplitude": 0.25,
+    "Averages Taken Every": 50,
+    "forced_cells": 34,
+    "forcing_start_s": 5018.878204998374,
+    "dt_output_s": 6.534997662758299
+  },
+  {
+    "simulation": "S4_512_azi",
+    "source": "S4_512_azi/Results_20250904_113551.097.tar.xz",
+    "density_shape": [
+      1,
+      1480,
+      75,
+      512
+    ],
+    "Radius": 3389.5,
+    "Particle Weight": 1.0174592336090471e+25,
+    "Time Step": 0.13069995325516598,
+    "Number of Total Simulations Steps": 74000.0,
+    "Start Step of Wave Injection": 38400.0,
+    "End Step of Wave Injection": 63702.0,
+    "Wave Injection Frequency": 0.0095,
+    "Wave Injection Amplitude": 0.25,
+    "Averages Taken Every": 50,
+    "forced_cells": 44,
+    "forcing_start_s": 5018.878204998374,
+    "dt_output_s": 6.534997662758299
+  },
+  {
+    "simulation": "S5_640_azi",
+    "source": "S5_640_azi/Results_20240722_040346.456.tar.xz",
+    "density_shape": [
+      1480,
+      75,
+      640
+    ],
+    "Radius": 3389.5,
+    "Particle Weight": 9.16861874521972e+23,
+    "Time Step": 0.13069995325516598,
+    "Number of Total Simulations Steps": 74000.0,
+    "Start Step of Wave Injection": 38400.0,
+    "End Step of Wave Injection": 63703.0,
+    "Wave Injection Frequency": 0.0095,
+    "Wave Injection Amplitude": 0.25,
+    "Averages Taken Every": 50,
+    "forced_cells": 55,
+    "forcing_start_s": 5018.878204998374,
+    "dt_output_s": 6.534997662758299
+  },
+  {
+    "simulation": "S6_1024_azi",
+    "source": "S6_1024_azi/Results_20240722_041906.318.tar.xz",
+    "density_shape": [
+      1480,
+      75,
+      1024
+    ],
+    "Radius": 3389.5,
+    "Particle Weight": 3.581526756485562e+23,
+    "Time Step": 0.13069995325516598,
+    "Number of Total Simulations Steps": 74000.0,
+    "Start Step of Wave Injection": 38400.0,
+    "End Step of Wave Injection": 63703.0,
+    "Wave Injection Frequency": 0.0095,
+    "Wave Injection Amplitude": 0.25,
+    "Averages Taken Every": 50,
+    "forced_cells": 88,
+    "forcing_start_s": 5018.878204998374,
+    "dt_output_s": 6.534997662758299
+  }
+]

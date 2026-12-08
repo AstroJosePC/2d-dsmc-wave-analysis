@@ -1,0 +1,72 @@
+{
+  "base_PR2_commit": "237b5c7a8f8b462f3f62d68464d1d6db7c7d0d2b",
+  "reference": "Raw P26 Results_20250326_133319.916",
+  "recipe": {
+    "background": "azimean_preforcing",
+    "altitude_cells": "nearest"
+  },
+  "cycle_reduction": "median of final two cycle-normalized profiles",
+  "quiet_outputs": 17,
+  "quiet_first_last_s": [
+    5774.705379685772,
+    6010.407640080964
+  ],
+  "quiet_span_s": 235.70226039519184,
+  "primary_reference": {
+    "slope_km": 0.010285410041107914,
+    "r2": 0.995535930980612,
+    "g_at_target": 2.328559360022409,
+    "c_at_target": 0.8452497759315102
+  },
+  "S6_comparison": [
+    {
+      "region": "center",
+      "c230": 0.7814319739997507,
+      "G230": 2.1845983147400134,
+      "c230_vs_radial_pct": -7.550170819202984,
+      "G230_vs_radial_pct": -6.182408220033963
+    },
+    {
+      "region": "edge",
+      "c230": 0.5956175205430426,
+      "G230": 1.8141508745680226,
+      "c230_vs_radial_pct": -29.533548839259915,
+      "G230_vs_radial_pct": -22.09127644697174
+    }
+  ],
+  "historical_100_values_match_raw_exactly": true,
+  "historical_fifth_cycle_Gmax": 5.678792137510099,
+  "unchanged_checks": {
+    "table1_s1_s5_run_configuration.csv": "unchanged exactly",
+    "table3_lateral_structure_S6.csv": "unchanged exactly",
+    "table4_resolution.csv": "unchanged exactly",
+    "table_s3_lockin_attenuation_azimean_preforcing.csv": "unchanged exactly"
+  },
+  "reused_cache_SHA256": {
+    "density_growth_P26.pkl": "3ee4d365d96f972ff6893b497301783d24a77fd6dd3c870615fb0b9a06f2f179",
+    "density_growth_S1_azimean_preforcing_nearest.pkl": "6c3cc1946942f0aea02e1c7225555ab910971d3841fe41d45c34d23f8444229d",
+    "density_growth_S2_azimean_preforcing_nearest.pkl": "69e29477147b4284635951ee2317af9aab9509dcd83fd4e402f22f1403e5829c",
+    "density_growth_S3_azimean_preforcing_nearest.pkl": "734b441070b2b90ba0c34fa09c7586c4385358eb90d750138c9a75d21121c480",
+    "density_growth_S4_azimean_preforcing_nearest.pkl": "69a89ba38276bdc20d606f25e4744e4d090823e97a0c1b8d41566ee1605b161b",
+    "density_growth_S5_azimean_preforcing_nearest.pkl": "6c84f6ac250b3fbe92600124702d36d002ef4665833646c6090e8bfd178b1ccb",
+    "density_growth_S6_azimean_preforcing_nearest.pkl": "6c356b1d5188e7d51ebe641b488663e216f387d2f9cfd1f73e360a0ab01c22a6",
+    "figure6b_horizontal_phase_lag.npz": "71dcf136d6cf9aabc50ced9ab5f4b142cce739c6bf58d19629bdf5386b137ea3",
+    "lockin_attenuation_S2_azimean_preforcing.npz": "eab87d3b9c46007dd4d97acac8ae26d9ce830807a39a56b923f31aedbd130955",
+    "lockin_attenuation_S3_azimean_preforcing.npz": "3e5691934ec72429f1a01a41fbf8622c912e7e8e63cf8674d916ba6e1215526a",
+    "lockin_attenuation_S4_azimean_preforcing.npz": "f562fb24320ce2640616c55a66e4b7b3414bef47965243b445bca2ca188e6b7b",
+    "lockin_attenuation_S5_azimean_preforcing.npz": "002f289629b5b8a162b139441e78fd907ed550bf4bc09e5561843a84a4d15ef6",
+    "lockin_attenuation_S6_azimean_preforcing.npz": "72a94296535871a801cbf186936525114da79878fec542495174d738c8ad87af",
+    "preforcing_transport_S6_azimean_preforcing.npz": "d75d8adabbbb079c2c6fe34b3d0c4b5fedbd4ca50e6f2437a63235de394572cb",
+    "s6_max_distance_sweep_results.npz": "bd7c397fbca8d9489e858a53dde516b995d4a05bd56eb58589ad891a3a9e42cb",
+    "temperature_last_cycle_P26.pkl": "d6e2890f4ec320e732f1b91eacf429bd218f24e4e6a92c13de7a4073d54d4328",
+    "temperature_last_cycle_S6.pkl": "8ad6c5f561d34291c788d07c27300d57bc329b8af48e838ccedfcbc282e8cce0",
+    "vertical_phase_lag_P26_mad_column0.nc": "7758d5943d9218990d2be8d81b1c68c23e26ca752219d80f2b2103da22b06caf",
+    "vertical_phase_lag_S1_mad_column0.nc": "a3f3a7cf2b1ae600925981b1a3ef397e98f9b633d95eb827373faae963266a95",
+    "vertical_phase_lag_S2_mad_column0.nc": "566a5682fd0e41da03832fd184a62b0e7270db5892869507289f6968ffd21607",
+    "vertical_phase_lag_S3_mad_column0.nc": "b7186aa2728cd63dac8b867ee68ce933f89e354bc8a6a4fbe31b60720c7d663b",
+    "vertical_phase_lag_S4_mad_column0.nc": "9bfa1db67a52a040eebf2c6740baf6a1fe6b0d427dfb3fcabf34a6ff3593671e",
+    "vertical_phase_lag_S5_mad_column0.nc": "77252d54747f89a46e8c851e9e32c61dba741565d0dff8d8e2139df12178d0aa",
+    "vertical_phase_lag_S6_mad_column0.nc": "28545cb0e5a52981fdd03b91b169a84534ddd3f104c9d9975cbb295f8c81cf98"
+  },
+  "public_release_completed": false
+}

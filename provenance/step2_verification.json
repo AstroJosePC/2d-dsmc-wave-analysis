@@ -1,0 +1,104 @@
+{
+  "all_production_scripts_passed": true,
+  "fresh_primary_and_fft_roots": true,
+  "growth_table_unchanged_by_period_policy": true,
+  "same_estimator_resolution_denominator_checked": true,
+  "lockin_windows": [
+    {
+      "mode": "imposed",
+      "run": "S2",
+      "period_s": 661.3879270715354,
+      "cycle_start_s": 7005.5174944821065,
+      "cycle_end_s": 8325.587022360802,
+      "quiet_start_s": 4907.783244734279,
+      "quiet_end_s": 5012.343207338532
+    },
+    {
+      "mode": "imposed",
+      "run": "S3",
+      "period_s": 661.3879270715354,
+      "cycle_start_s": 7005.5174944821065,
+      "cycle_end_s": 8325.587022360802,
+      "quiet_start_s": 4907.783244734279,
+      "quiet_end_s": 5012.343207338532
+    },
+    {
+      "mode": "imposed",
+      "run": "S4",
+      "period_s": 661.3879270715354,
+      "cycle_start_s": 7005.5174944821065,
+      "cycle_end_s": 8325.587022360802,
+      "quiet_start_s": 4358.84344106195,
+      "quiet_end_s": 5012.343207338532
+    },
+    {
+      "mode": "imposed",
+      "run": "S5",
+      "period_s": 661.3879270715354,
+      "cycle_start_s": 7005.5174944821065,
+      "cycle_end_s": 8325.587022360802,
+      "quiet_start_s": 4358.84344106195,
+      "quiet_end_s": 5012.343207338532
+    },
+    {
+      "mode": "imposed",
+      "run": "S6",
+      "period_s": 661.3879270715354,
+      "cycle_start_s": 7005.517494476896,
+      "cycle_end_s": 8325.587022354073,
+      "quiet_start_s": 4358.843441059786,
+      "quiet_end_s": 5012.343207335615
+    },
+    {
+      "mode": "fft",
+      "run": "S2",
+      "period_s": 662.6487630044539,
+      "cycle_start_s": 7012.052492144872,
+      "cycle_end_s": 8325.587022360802,
+      "quiet_start_s": 4907.783244734279,
+      "quiet_end_s": 5012.343207338532
+    },
+    {
+      "mode": "fft",
+      "run": "S3",
+      "period_s": 662.6487630044539,
+      "cycle_start_s": 7012.052492144872,
+      "cycle_end_s": 8325.587022360802,
+      "quiet_start_s": 4907.783244734279,
+      "quiet_end_s": 5012.343207338532
+    },
+    {
+      "mode": "fft",
+      "run": "S4",
+      "period_s": 662.6487630044539,
+      "cycle_start_s": 7012.052492144872,
+      "cycle_end_s": 8325.587022360802,
+      "quiet_start_s": 4358.84344106195,
+      "quiet_end_s": 5012.343207338532
+    },
+    {
+      "mode": "fft",
+      "run": "S5",
+      "period_s": 662.6487630044539,
+      "cycle_start_s": 7012.052492144872,
+      "cycle_end_s": 8325.587022360802,
+      "quiet_start_s": 4358.84344106195,
+      "quiet_end_s": 5012.343207338532
+    },
+    {
+      "mode": "fft",
+      "run": "S6",
+      "period_s": 662.6487630036917,
+      "cycle_start_s": 7012.0524921396545,
+      "cycle_end_s": 8325.587022354073,
+      "quiet_start_s": 4358.843441059786,
+      "quiet_end_s": 5012.343207335615
+    }
+  ],
+  "vertical_period_policy_checked": true,
+  "paired_phase_cells_recomputed": 9,
+  "maximum_saved_draw_wavelength_difference_km": 2.299850937307042,
+  "full_pipeline_coverage_calibrated": false,
+  "radial_reference_choice": "OPEN: see Growth_Reference_Options.csv",
+  "scope": "Scientific verification only; manuscript and remote releases unchanged"
+}

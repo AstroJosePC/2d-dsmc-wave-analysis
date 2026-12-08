@@ -21,7 +21,7 @@ from pathlib import Path
 import os
 
 from optimized_loader import OptimizedDSMCDataProcessor
-from helper_funcs import detect_wave_period, output_dir, run_path
+from helper_funcs import analysis_period, detect_wave_period, output_dir, run_path
 
 sns.set_theme(context="paper", font_scale=2.0, style="whitegrid")
 
@@ -81,6 +81,8 @@ wave_indices = np.where(wave_mask)[0]
 density_ts = processor.density_data[wave_indices, r_idx, center_col]
 perturbation = (density_ts - bg["density"][r_idx]) / bg["density"][r_idx] * 100
 period, freq, _, _ = detect_wave_period(wave_times, perturbation)
+period = analysis_period(period, params)
+freq = 1.0 / period
 
 print(f"  ✓ Detected period: {period:.1f} s")
 

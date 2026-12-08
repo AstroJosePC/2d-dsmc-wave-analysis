@@ -1,0 +1,11 @@
+{
+  "title": "Finite-Source Acoustic Waves Near a Mars-like Exobase in Idealized DSMC Simulations",
+  "candidate_version": "2.0.0-rc.1",
+  "base_PR2_commit": "237b5c7a8f8b462f3f62d68464d1d6db7c7d0d2b",
+  "production_zip_bytes": 3628585245,
+  "production_zip_sha256": "df12c1480031d013be111af27a0755c1dba4cfcec650056835e0b49f8ab7b087",
+  "production_data_concept_doi": "10.5281/zenodo.18667491",
+  "original_data_version_doi": "10.5281/zenodo.18667492",
+  "software_concept_doi": "10.5281/zenodo.18667658",
+  "original_software_version_doi": "10.5281/zenodo.18667659"
+}

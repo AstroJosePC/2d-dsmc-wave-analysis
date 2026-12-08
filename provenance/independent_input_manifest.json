@@ -1,0 +1,185 @@
+{
+  "source_data_doi": "10.5281/zenodo.18667492",
+  "required_files": {
+    "metadata_all_runs.json": {
+      "sha256": "c01604dd6c2d5dbd654740815410fbd6eb8481c7f8f7dcf462f3a860210642a7",
+      "bytes": 3878
+    },
+    "data/2d_growth_peak_data.parquet": {
+      "sha256": "588f99a6c50979a17b1b1e58653f863cdcee88b2112e970e46b04a45b9d7e263",
+      "bytes": 107895
+    },
+    "data/heating_rate_data_1d_radial.npz": {
+      "sha256": "9b5dcafcdeb6a370517ff9db95c1d0b0a1ff4ff56ef3eff333e5619b855f2d28",
+      "bytes": 9347
+    },
+    "metadata/S1_128_azi/Radial_Cells.ascii": {
+      "sha256": "a7e209c01536929a0ac3257edd6993df49e7dcefae8a6d8b60c1f36deb71b42c",
+      "bytes": 15300
+    },
+    "metadata/S1_128_azi/Simulation_Parameters.ascii": {
+      "sha256": "4068d21b6349a7d04a219d41f3be91167b7ae15b92f3a57dbbf45f2ed1f05b32",
+      "bytes": 1443
+    },
+    "metadata/S1_128_azi/Surface_Cells.ascii": {
+      "sha256": "bef6735e41b8af187cf2ea8f4fcf289d18810b9cd44a6227342d39a31b3fe80e",
+      "bytes": 54784
+    },
+    "metadata/S2_256_azi/Radial_Cells.ascii": {
+      "sha256": "a7e209c01536929a0ac3257edd6993df49e7dcefae8a6d8b60c1f36deb71b42c",
+      "bytes": 15300
+    },
+    "metadata/S2_256_azi/Simulation_Parameters.ascii": {
+      "sha256": "1687e62f6a560fb0d332c21b3e11679857834804018c77d8af7eacb1c3e6cf38",
+      "bytes": 1443
+    },
+    "metadata/S2_256_azi/Surface_Cells.ascii": {
+      "sha256": "7748a43acb13e9f8be833ab19aabbde3cdf4c338c6ac73fe14b7871ee562ff8e",
+      "bytes": 109568
+    },
+    "metadata/S3_384_azi/Radial_Cells.ascii": {
+      "sha256": "a7e209c01536929a0ac3257edd6993df49e7dcefae8a6d8b60c1f36deb71b42c",
+      "bytes": 15300
+    },
+    "metadata/S3_384_azi/Simulation_Parameters.ascii": {
+      "sha256": "8e98ef449bafaae8076712bcb2668699513fa9a0732c43d84306f15c790cc376",
+      "bytes": 1443
+    },
+    "metadata/S3_384_azi/Surface_Cells.ascii": {
+      "sha256": "1037c29f2bcc808a2d8eec0269d4d38e57263f8a1c1d57de0858e3744d6c7cc4",
+      "bytes": 164352
+    },
+    "metadata/S4_512_azi/Radial_Cells.ascii": {
+      "sha256": "a7e209c01536929a0ac3257edd6993df49e7dcefae8a6d8b60c1f36deb71b42c",
+      "bytes": 15300
+    },
+    "metadata/S4_512_azi/Simulation_Parameters.ascii": {
+      "sha256": "c8aebc5cfb3738ceb6fe2709d694bb3cd1d2bf739a2d0786fede77cb3120a190",
+      "bytes": 1493
+    },
+    "metadata/S4_512_azi/Surface_Cells.ascii": {
+      "sha256": "91f9aa46009842dc66e635e482f4f3a1fd01a2ff2a24a6e666a45de90bb7f706",
+      "bytes": 219136
+    },
+    "metadata/S5_640_azi/Radial_Cells.ascii": {
+      "sha256": "a7e209c01536929a0ac3257edd6993df49e7dcefae8a6d8b60c1f36deb71b42c",
+      "bytes": 15300
+    },
+    "metadata/S5_640_azi/Simulation_Parameters.ascii": {
+      "sha256": "b6d305bc8dfbe98c6d0190765a7db22511ea2367ec6988a44d99fa5a767487a1",
+      "bytes": 1443
+    },
+    "metadata/S5_640_azi/Surface_Cells.ascii": {
+      "sha256": "262510c366d417d40eb185b237e6795a473128571940b9a0e773d36db79e6bde",
+      "bytes": 273920
+    },
+    "metadata/S6_1024_azi/Radial_Cells.ascii": {
+      "sha256": "a7e209c01536929a0ac3257edd6993df49e7dcefae8a6d8b60c1f36deb71b42c",
+      "bytes": 15300
+    },
+    "metadata/S6_1024_azi/Simulation_Parameters.ascii": {
+      "sha256": "2109e2ee3cacb8d75b7990ece2f284b0b1f4f45748738a11727a9b17ab4df9d9",
+      "bytes": 1443
+    },
+    "metadata/S6_1024_azi/Surface_Cells.ascii": {
+      "sha256": "0ae873e803b3b127212887c5aa7522dbdbe54186d82cd78c075d9ed7c4438d5e",
+      "bytes": 438272
+    },
+    "S6_reduced/density_three_altitudes.npz": {
+      "arrays": {
+        "density": {
+          "dtype": "<f8",
+          "shape": [
+            1480,
+            3,
+            1024
+          ],
+          "sha256_bytes": "18957d9ee55b7205c3eee3ef05faeeb110d2fc83f64d8aaabf153eafcf27fa12"
+        },
+        "altitudes": {
+          "dtype": "<f8",
+          "shape": [
+            3
+          ],
+          "sha256_bytes": "8aae10bede621f498c1dc4100d0d0be1c711ada9204adcb85fb800179604ae5c"
+        },
+        "radial_indices": {
+          "dtype": "<i8",
+          "shape": [
+            3
+          ],
+          "sha256_bytes": "dbee56a5b227b22391eb5c293033cef0ff3e89f8853b07b20821dd4ee8ed60f2"
+        }
+      },
+      "scope": "Original archived S6 reduced density; not current production identity confirmation"
+    }
+  },
+  "optional_original_s6_probe": {
+    "path": "Original_S6_Targeted_Fields.npz",
+    "arrays": {
+      "density_selected": {
+        "dtype": "<f8",
+        "shape": [
+          1480,
+          17,
+          88
+        ],
+        "sha256_bytes": "40159605f6beddc08ec7a657c2a11ec077fdfd1b4bfdfab0179ec156c2e6a0e0"
+      },
+      "density_azimuth_mean": {
+        "dtype": "<f8",
+        "shape": [
+          1480,
+          17
+        ],
+        "sha256_bytes": "c187ec68f9509beb7e787cde9cdb157876506a10f2a07be29337b2bb066d7ded"
+      },
+      "temperature_selected": {
+        "dtype": "<f8",
+        "shape": [
+          1480,
+          17,
+          6
+        ],
+        "sha256_bytes": "f54dffd4f35b56f009dc3cdfc066214652dc61e1a2afb4040e06c9e1b7de4fab"
+      },
+      "temperature_azimuth_mean": {
+        "dtype": "<f8",
+        "shape": [
+          1480,
+          17
+        ],
+        "sha256_bytes": "d71a7cd894700ad079e6e7bc35e81bca01037179de08e0f72a4ed610e20b2bcc"
+      },
+      "altitudes_km": {
+        "dtype": "<f8",
+        "shape": [
+          17
+        ],
+        "sha256_bytes": "4f215f2e43dbdd61e58a3fddc6a94f9fe8befdccccd77dcbdd63cc3135389303"
+      },
+      "radial_indices": {
+        "dtype": "<i8",
+        "shape": [
+          17
+        ],
+        "sha256_bytes": "40b7207e2c4fd2b46a5170259ded45cef6867e6e8a856339c508bf84dd287b17"
+      },
+      "temperature_columns": {
+        "dtype": "<i8",
+        "shape": [
+          6
+        ],
+        "sha256_bytes": "aa94b2b632e9e1562caeaed81577be6d337c34fce844e0c2731f508a88040a8d"
+      },
+      "density_columns": {
+        "dtype": "<i8",
+        "shape": [
+          88
+        ],
+        "sha256_bytes": "3ec100625bbd146b8ad553ac6203bf819ef731129d76dbeb1164f15df7c739f9"
+      }
+    }
+  },
+  "scope": "Checksums identify original archived inputs only; the listed S4 is the thick-band rerun."
+}
