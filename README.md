@@ -2,14 +2,14 @@
 
 Analysis for **Finite-Source Acoustic Waves Near a Mars-like Exobase in Idealized
 DSMC Simulations**, manuscript 2026JE009751. Candidate **2.0.0-rc.1** is prepared
-for review, not merged, released or published. It builds on JosÃ© PÃ©rez ChÃ¡vezâ€™s
+for review, not merged, released or published. It builds on José Pérez Chávez’s
 PR #2 snapshot `237b5c7a8f8b462f3f62d68464d1d6db7c7d0d2b`.
 
 ## Three evidence streams
 
 | Stream | Code and inputs | What it establishes |
 |---|---|---|
-| Revised production analysis | `analysis/`, `figures/`; P26 and S1â€“S6 in the 3.6 GB revised data archive | Retained main diagnostics, production SI S2/S4â€“S6 and numerical tables |
+| Revised production analysis | `analysis/`, `figures/`; P26 and S1–S6 in the 3.6 GB revised data archive | Retained main diagnostics, production SI S2/S4–S6 and numerical tables |
 | QA and provenance | `qa/`, `workflows/audit_*.py`; separately archived QA/collision inputs | Estimator component tests, noise/coverage limitations, collision-law reconstruction and conditional transport checks |
 | Independent archival reanalysis | `revision/`; original publicly archived reduced S6 fields and original metadata | SI S3/Tables S2/S4 and Text S6, under that independent recipe; not reproduction or calibration of the revised production pipeline |
 
@@ -43,7 +43,7 @@ python workflows/reproduce.py production --data C:/short/production --output C:/
 python workflows/reproduce.py production --data C:/short/production --output C:/short/fft --mode fft
 ```
 
-The primary mode reads the imposed period from each runâ€™s parameters
+The primary mode reads the imposed period from each run’s parameters
 (661.3879270715354 s in S6). The detected FFT-bin period is a sensitivity check,
 not evidence for a physical frequency shift. Solver-reference VHS normalization
 is primary. Output includes script logs, execution records, intermediate caches,
@@ -60,11 +60,11 @@ CSV tables, numerical verification, component figures and publication layouts.
 | Figure 6; horizontal phase and resolution tables | `Figure_6_left_panel.py`, `Figure_6_right_panel.py`, `Tables.py` |
 | Figure 7; Table 4 | `Figure_7_and_S2.py`, `Tables.py` |
 | SI Figure S2 | `Figure_S2_verified.py` |
-| SI Figures S4â€“S6 | `Figures_S4_S5_S6.py` |
+| SI Figures S4–S6 | `Figures_S4_S5_S6.py` |
 | SI Figure S3 and Tables S2/S4 | Separate `revision/` workflow below |
 | Final panel placement | `workflows/layout_panels.py`, `workflows/compose_figures.py` |
 
-Table 1 and SI S1/S5 run metadata also come from `Tables.py`; Table S5â€™s
+Table 1 and SI S1/S5 run metadata also come from `Tables.py`; Table S5’s
 independent-archive interpretation is retained separately. `publication_figures/`
 contains assembled exports; illustration assets and the retained independent S3
 are labeled as retained rather than regenerated production outputs.
@@ -75,16 +75,16 @@ Figure 3/Table 2 reduce **raw P26** with the same declared rule as S6: final 17
 pre-forcing outputs, nearest native 150/320 km cells, median of the final two
 cycle-normalized growth profiles. `c230 = ln G(230 km)` is spline-evaluated, not
 the exponential-regression slope. P26 c230=0.845249776; S6 center/edge
-c230=0.781431974/0.595617521. Differences are âˆ’7.55%/âˆ’29.53% in c230 and
-âˆ’6.18%/âˆ’22.09% in G. Equal output count is not equal physical quiet duration:
+c230=0.781431974/0.595617521. Differences are −7.55%/−29.53% in c230 and
+−6.18%/−22.09% in G. Equal output count is not equal physical quiet duration:
 235.70 s in P26 versus 104.56 s in S6.
 
 Figure 7/SI S2 retain the **historical P26 fifth-cycle** low-MAD/first-above-cell
 benchmark, Gmax=5.678792138, separately labeled. All 100 historical growth values
 reproduce from raw P26. The untraced 22-point curve is legacy only.
 
-S1â€“S6 are consistent with VHS (viscosity index 0.67, reference cross-section
-4.5eâˆ’20 mÂ² at 273 K); P26 is HS. This output-based reconstruction does not
+S1–S6 are consistent with VHS (viscosity index 0.67, reference cross-section
+4.5e−20 m² at 273 K); P26 is HS. This output-based reconstruction does not
 identify the exact production executable/source version. Cross-model differences
 do not isolate geometry. Production S4 is `Results_20240722_034301.982`, not the
 2025 experimental thick-band run in the older independent archive.
@@ -92,7 +92,7 @@ do not isolate geometry. Production S4 is `Results_20240722_034301.982`, not the
 Primary averaged-edge wavelength: 462.729 km, formal regression SE 11.212 km.
 Coupled estimate: 450.066 km, SE 7.669 km. Every resolution percentage uses the
 primary S6 denominator. These errors are not calibrated overall confidence
-intervals under correlated noise. No combined Â±14 km confidence interval is
+intervals under correlated noise. No combined ±14 km confidence interval is
 retained. Corrected Fourier tests concern a vertical toy field and withdraw the
 intrinsic approximately 70% failure claim. Attenuation errors exclude full grid,
 threshold/start-selection and covariance effects. Diffusion lengths are a
@@ -110,8 +110,8 @@ reruns, corrected Fourier audit and collision **subsample** fits. Saved Bayesian
 arrays are preserved; a fresh Bayesian-chain run is not claimed. Add `--full-qa` to repeat the long unchanged ablation, bias and colored-noise sweeps; their previously verified results and original scripts are preserved. Full-data
 collision caches support a redraw, not a fresh fit of unavailable full raw fields.
 The independent command compares the complete retained JSON and all 15 array
-outputs and exports SI S3/S2/S4 products. It retains original columns 512â€“599,
-versus revised production 511â€“598, and does not silently replace one with the other.
+outputs and exports SI S3/S2/S4 products. It retains original columns 512–599,
+versus revised production 511–598, and does not silently replace one with the other.
 
 `provenance/run_mapping.json`, the input manifests and `verification/expected_tables/`
 link inputs, configuration, windows, scripts and retained quantities. Original

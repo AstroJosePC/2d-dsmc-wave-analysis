@@ -438,8 +438,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 7825,
-      "sha256": "4afddb3cd2ca331bcb51b7786635d3e5c81e75704cfd9059c567a501ed3081e5"
+      "bytes": 7622,
+      "sha256": "fee6956f586fc2efc08a4bec1d2aa4cbfa6c84407beb48065a1d8a095eddbf52"
     },
     {
       "path": "requirements-independent.txt",
