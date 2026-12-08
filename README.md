@@ -1,8 +1,8 @@
 # 2d-dsmc-wave-analysis
 
 Analysis for **Finite-Source Acoustic Waves Near a Mars-like Exobase in Idealized
-DSMC Simulations**, manuscript 2026JE009751. Candidate **2.0.0-rc.1** is prepared
-for review, not merged, released or published. It builds on José Pérez Chávez’s
+DSMC Simulations**, manuscript 2026JE009751. Version **2.0.0** is the approved
+resubmission analysis release. It builds on José Pérez Chávez’s
 PR #2 snapshot `237b5c7a8f8b462f3f62d68464d1d6db7c7d0d2b`.
 
 ## Three evidence streams
@@ -31,8 +31,10 @@ python -m pip install -r requirements.txt
 Activate the environment before running the commands below. Download instructions,
 archive hashes and extraction commands are in `data/README.md`. The original
 data DOI 10.5281/zenodo.18667492 and software DOI 10.5281/zenodo.18667659 identify
-historical versions. They do not identify this candidate. New version DOIs remain
-pending; concept DOIs identify the version families, not an exact input release.
+historical versions. The paired revised data version is
+https://doi.org/10.5281/zenodo.24961910 (version 2.0.0). The software family DOI in
+`CITATION.cff` resolves to the version family; use the version-specific software DOI
+shown on the GitHub v2.0.0 release when citing this exact release.
 
 ## Reproduce the production figures and tables
 
@@ -117,12 +119,13 @@ versus revised production 511–598, and does not silently replace one with the 
 link inputs, configuration, windows, scripts and retained quantities. Original
 simulation inputs are read only. Existing output roots are rejected.
 
-## Review and release
+## Release and citation
 
 MIT code and CC-BY-4.0 scientific data retain their existing licenses; bundled
-font licenses are included. See `CITATION.cff` and `.zenodo.json`. Do not merge,
-tag, release or publish before final agreement. Recheck manuscript/response
-locations after inserting final version-specific archive citations. Use the
-review receipt to identify the candidate commit; the final release commit is
-recorded only after approval. Zenodo GitHub automation and manual software-draft
-publication are alternative final routes: use one route to avoid duplicate versions.
+font licenses are included. See `CITATION.cff` and `.zenodo.json`. The immutable
+`v2.0.0` Git tag and GitHub release identify the exact release commit. Zenodo
+archives this tag through the existing GitHub integration. Use the software DOI
+displayed on that release and the paired data DOI above for version-specific
+citations. Historical QA/review receipts describe the earlier candidate state;
+they are retained as provenance and are not current publication-status statements.
+Journal submission is separate from archive publication; acceptance is not claimed.

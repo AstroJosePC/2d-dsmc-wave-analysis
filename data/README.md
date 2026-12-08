@@ -4,15 +4,16 @@ Production and independent archival inputs are deliberately separate.
 
 The production archive is **2d-dsmc-wave-data.zip**, 3,628,585,245 bytes,
 SHA-256 `df12c1480031d013be111af27a0755c1dba4cfcec650056835e0b49f8ab7b087`.
-It is supplied for the revised data version, not yet published. Its temporary
-author-provided download is:
-https://drive.google.com/file/d/1R3YBtrH3zM17e27KTMes-7iKoYYIylJw/view
+The paired revised data version is **2.0.0**,
+https://doi.org/10.5281/zenodo.24961910. Download `2d-dsmc-wave-data.zip`,
+`analysis-evidence-inputs.zip`, and `verified-revision-results.zip` from that record.
+Direct production-archive download:
+https://zenodo.org/records/24961910/files/2d-dsmc-wave-data.zip?download=1
 
 The preserved older data version is https://doi.org/10.5281/zenodo.18667492;
 the data-family concept DOI is https://doi.org/10.5281/zenodo.18667491.
-The older version is insufficient for revised production reproduction. Replace
-this candidate access information with verified new-version file links after
-publication; never label the older DOI as the revised archive.
+The older version is insufficient for revised production reproduction. It remains
+the historical source for the separately labeled independent archival workflow.
 
 ```text
 python workflows/prepare_data.py --archive 2d-dsmc-wave-data.zip --output C:/short/production --sha256 df12c1480031d013be111af27a0755c1dba4cfcec650056835e0b49f8ab7b087

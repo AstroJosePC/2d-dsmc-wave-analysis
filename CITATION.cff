@@ -17,8 +17,9 @@ authors:
   given-names: "Christopher"
   orcid: "https://orcid.org/0000-0002-5288-961X"
 title: "Analysis software for: Finite-Source Acoustic Waves Near a Mars-like Exobase in Idealized DSMC Simulations"
-version: 2.0.0-rc.1
+version: 2.0.0
 doi: 10.5281/zenodo.18667658
 url: "https://github.com/AstroJosePC/2d-dsmc-wave-analysis"
 
 license: MIT
+date-released: "2026-12-07"
